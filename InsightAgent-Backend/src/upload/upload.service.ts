@@ -50,7 +50,50 @@ export class UploadService {
   }
 
   /**
-   * Process CSV file and create dynamic table
+   * Deduplicate sanitized column names so duplicate/empty CSV headers
+   * never crash CREATE TABLE (e.g., col, col_2, col_3).
+   */
+  private deduplicateColumns(rawColumns: string[]): string[] {
+    const seen = new Map<string, number>();
+    return rawColumns.map((raw) => {
+      const base = this.sanitizeColumnName(raw);
+      const count = seen.get(base) ?? 0;
+      seen.set(base, count + 1);
+      return count === 0 ? base : `${base}_${count + 1}`;
+    });
+  }
+
+  /**
+   * Normalize a CSV cell value for clean PostgreSQL storage and numeric casting.
+   * - Empty/whitespace-only cells become SQL NULL.
+   * - Pure currency/comma-grouped numbers/percentages (e.g. "$1,250.50", "12.5%")
+   *   are cleaned so CAST(col AS NUMERIC) works reliably.
+   * - Normal text, IDs, and dates are preserved untouched.
+   */
+  private normalizeCellValue(raw: string | undefined): string | null {
+    if (raw === undefined || raw === null) {
+      return null;
+    }
+    const trimmed = String(raw).trim();
+    if (trimmed === '') {
+      return null;
+    }
+
+    const currencyOrFormattedNumber =
+      /^(?:-?\$|\$-?)\s?\d{1,3}(?:,\d{3})*(?:\.\d+)?%?$|^(?:-?\$|\$-?)\s?\d+(?:\.\d+)?%?$|^[-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?%?$|^-?\d+(?:\.\d+)?%$/;
+
+    if (currencyOrFormattedNumber.test(trimmed)) {
+      const cleaned = trimmed.replace(/[$,%\s]/g, '');
+      if (cleaned !== '' && cleaned !== '-' && !Number.isNaN(Number(cleaned))) {
+        return cleaned;
+      }
+    }
+
+    return trimmed;
+  }
+
+  /**
+   * Process CSV file and create/replace dynamic table cleanly
    */
   async processCSV(
     projectId: string,
@@ -75,6 +118,7 @@ export class UploadService {
 
     const originalName = file.originalname;
     const tableName = this.generateTableName(projectId, originalName);
+    const stagingTableName = `${tableName}_stg_${Date.now().toString(36)}`;
 
     // Parse CSV
     let records: Record<string, string>[];
@@ -83,6 +127,7 @@ export class UploadService {
         columns: true,
         skip_empty_lines: true,
         trim: true,
+        bom: true,
       });
     } catch (error) {
       throw new BadRequestException(
@@ -94,55 +139,51 @@ export class UploadService {
       throw new BadRequestException('CSV file is empty or has no data rows');
     }
 
-    // Extract and sanitize column names
+    // Extract, sanitize, and deduplicate column names
     const rawColumns = Object.keys(records[0]);
-    const columns = rawColumns.map((col) => this.sanitizeColumnName(col));
-
-    // Create column name mapping for data insertion
-    const columnMapping = new Map<string, string>();
-    rawColumns.forEach((raw, idx) => {
-      columnMapping.set(raw, columns[idx]);
-    });
+    const columns = this.deduplicateColumns(rawColumns);
 
     this.logger.log(
-      `Creating table ${tableName} with columns: ${columns.join(', ')}`,
+      `Creating/replacing table ${tableName} with columns: ${columns.join(', ')}`,
     );
 
-    // Create table with all TEXT columns
+    // Stage data in a temporary table so a failed re-upload never wipes the existing table
     const columnDefs = columns.map((col) => `"${col}" TEXT`).join(', ');
-    const createTableSQL = `CREATE TABLE IF NOT EXISTS "${tableName}" (${columnDefs})`;
+    const createStagingSQL = `CREATE TABLE "${stagingTableName}" (${columnDefs})`;
 
     try {
-      await this.prisma.$executeRawUnsafe(createTableSQL);
+      await this.prisma.$executeRawUnsafe(createStagingSQL);
     } catch (error) {
       throw new BadRequestException(
         `Failed to create table: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
     }
 
-    // Insert data in batches
+    // Insert data in batches into staging table
     const batchSize = 100;
+    const quotedColumns = columns.map((c) => `"${c}"`).join(', ');
     for (let i = 0; i < records.length; i += batchSize) {
       const batch = records.slice(i, i + batchSize);
       const values = batch
         .map((record) => {
           const rowValues = rawColumns.map((col) => {
-            const value = record[col] ?? '';
-            // Escape single quotes
-            return `'${value.replace(/'/g, "''")}'`;
+            const normalized = this.normalizeCellValue(record[col]);
+            if (normalized === null) {
+              return 'NULL';
+            }
+            return `'${normalized.replace(/'/g, "''")}'`;
           });
           return `(${rowValues.join(', ')})`;
         })
         .join(', ');
 
-      const insertSQL = `INSERT INTO "${tableName}" (${columns.map((c) => `"${c}"`).join(', ')}) VALUES ${values}`;
+      const insertSQL = `INSERT INTO "${stagingTableName}" (${quotedColumns}) VALUES ${values}`;
 
       try {
         await this.prisma.$executeRawUnsafe(insertSQL);
       } catch (error) {
-        // Clean up table on error
         await this.prisma.$executeRawUnsafe(
-          `DROP TABLE IF EXISTS "${tableName}"`,
+          `DROP TABLE IF EXISTS "${stagingTableName}"`,
         );
         throw new BadRequestException(
           `Failed to insert data: ${error instanceof Error ? error.message : 'Unknown error'}`,
@@ -150,18 +191,38 @@ export class UploadService {
       }
     }
 
-    // Save table metadata
-    await this.prisma.tableMetadata.create({
-      data: {
-        projectId,
-        tableName,
-        originalName,
-        columns,
-      },
-    });
+    // Atomically swap staging table into target table and deduplicate TableMetadata
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe(
+          `DROP TABLE IF EXISTS "${tableName}" CASCADE`,
+        );
+        await tx.$executeRawUnsafe(
+          `ALTER TABLE "${stagingTableName}" RENAME TO "${tableName}"`,
+        );
+        await tx.tableMetadata.deleteMany({
+          where: { projectId, tableName },
+        });
+        await tx.tableMetadata.create({
+          data: {
+            projectId,
+            tableName,
+            originalName,
+            columns,
+          },
+        });
+      });
+    } catch (error) {
+      await this.prisma.$executeRawUnsafe(
+        `DROP TABLE IF EXISTS "${stagingTableName}"`,
+      );
+      throw new BadRequestException(
+        `Failed to finalize table upload: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+    }
 
     this.logger.log(
-      `Successfully created table ${tableName} with ${records.length} rows`,
+      `Successfully created/replaced table ${tableName} with ${records.length} rows`,
     );
 
     // Auto-index common columns

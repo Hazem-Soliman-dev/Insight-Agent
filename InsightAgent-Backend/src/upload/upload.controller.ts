@@ -24,7 +24,7 @@ export class UploadController {
   @UseInterceptors(
     FileInterceptor('file', {
       limits: {
-        fileSize: 10 * 1024 * 1024, // 10MB max file size
+        fileSize: 20 * 1024 * 1024, // 20MB max file size (matches SubscriptionService)
       },
     }),
   )
