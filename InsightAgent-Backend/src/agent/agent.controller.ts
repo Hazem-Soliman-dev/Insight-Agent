@@ -27,6 +27,7 @@ export class AgentController {
       queryDto.projectId,
       queryDto.question,
       user.id,
+      queryDto.history,
     );
 
     return {
@@ -42,10 +43,17 @@ export class AgentController {
     @CurrentUser() user: client.User,
     @Query('limit') limit?: string,
   ) {
+    const parsedLimit = limit ? parseInt(limit, 10) : 10;
+    const safeLimit = Math.min(
+      Math.max(Number.isNaN(parsedLimit) ? 10 : parsedLimit, 1),
+      100,
+    );
+
     const data = await this.agentService.previewTable(
       projectId,
       tableName,
-      limit ? parseInt(limit, 10) : 10,
+      user.id,
+      safeLimit,
     );
 
     return {

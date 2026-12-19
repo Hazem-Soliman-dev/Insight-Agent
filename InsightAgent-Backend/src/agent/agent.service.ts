@@ -8,9 +8,23 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { ProjectsService } from '../projects/projects.service';
 import { UploadService } from '../upload/upload.service';
 import { SubscriptionService } from '../subscription/subscription.service';
+import { validateReadOnlyProjectSql } from './sql-validator';
+import type { Prisma } from '@prisma/client';
 import Groq from 'groq-sdk';
+
+export interface QueryHistoryItem {
+  question: string;
+  sql?: string;
+}
+
+interface ProjectSchemaInfo {
+  tableName: string;
+  originalName: string;
+  columns: string[];
+}
 
 export interface ChartSuggestion {
   type: 'table' | 'bar' | 'line' | 'pie' | 'area' | 'scatter';
@@ -42,6 +56,7 @@ export class AgentService {
 
   constructor(
     private prisma: PrismaService,
+    private projectsService: ProjectsService,
     private uploadService: UploadService,
     private subscriptionService: SubscriptionService,
     @Inject(CACHE_MANAGER) private cacheManager: Cache,
@@ -52,25 +67,116 @@ export class AgentService {
   }
 
   /**
-   * Build context prompt with all table schemas
+   * Build deterministic signature hash from project table names and columns
+   * so cache entries automatically invalidate when CSVs are added/replaced/removed.
    */
-  private async buildSchemaContext(projectId: string): Promise<string> {
-    const schemas = await this.uploadService.getProjectSchemas(projectId);
+  private buildSchemaSignature(schemas: ProjectSchemaInfo[]): string {
+    const normalized = [...schemas]
+      .sort((a, b) => a.tableName.localeCompare(b.tableName))
+      .map((s) => `${s.tableName}:${s.columns.join(',')}`)
+      .join('|');
+    return crypto
+      .createHash('md5')
+      .update(normalized)
+      .digest('hex')
+      .slice(0, 12);
+  }
 
+  /**
+   * Build context prompt with all table schemas and compact sample rows
+   */
+  private async buildSchemaContext(
+    schemas: ProjectSchemaInfo[],
+  ): Promise<string> {
     if (schemas.length === 0) {
       throw new BadRequestException(
         'No tables found in this project. Please upload CSV files first.',
       );
     }
 
-    const tableDescriptions = schemas
-      .map((schema, idx) => {
+    const descriptions = await Promise.all(
+      schemas.map(async (schema, idx) => {
         const columnsStr = schema.columns.join(', ');
-        return `${idx + 1}. Table '${schema.tableName}' (original file: ${schema.originalName})\n   Columns: ${columnsStr}`;
-      })
-      .join('\n\n');
+        let sampleBlock = '';
 
-    return tableDescriptions;
+        try {
+          const sampleRows = await this.prisma.$transaction(
+            async (tx) => {
+              await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
+              await tx.$executeRawUnsafe(
+                "SET LOCAL statement_timeout = '3000ms'",
+              );
+              return tx.$queryRawUnsafe<Record<string, unknown>[]>(
+                `SELECT * FROM "${schema.tableName}" LIMIT 2`,
+              );
+            },
+            { timeout: 5000 },
+          );
+
+          if (sampleRows.length > 0) {
+            const sanitizedSamples = this.sanitizeBigInt(sampleRows) as Record<
+              string,
+              unknown
+            >[];
+            const compactRows = sanitizedSamples.map((row) => {
+              const compact: Record<string, unknown> = {};
+              for (const [k, v] of Object.entries(row)) {
+                if (typeof v === 'string' && v.length > 60) {
+                  compact[k] = `${v.slice(0, 60)}...`;
+                } else {
+                  compact[k] = v;
+                }
+              }
+              return JSON.stringify(compact);
+            });
+            sampleBlock = `\n   Sample rows: ${compactRows.join(' | ')}`;
+          }
+        } catch (sampleErr) {
+          this.logger.warn(
+            `Could not fetch sample rows for ${schema.tableName}: ${
+              sampleErr instanceof Error ? sampleErr.message : 'Unknown error'
+            }`,
+          );
+        }
+
+        return `${idx + 1}. Table '${schema.tableName}' (original file: ${schema.originalName})\n   Columns: ${columnsStr}${sampleBlock}`;
+      }),
+    );
+
+    return descriptions.join('\n\n');
+  }
+
+  /**
+   * Persist user and assistant messages for project chat history (non-fatal)
+   */
+  private async persistChatTurn(
+    projectId: string,
+    question: string,
+    result: QueryResult,
+  ): Promise<void> {
+    try {
+      await this.prisma.queryMessage.createMany({
+        data: [
+          {
+            projectId,
+            role: 'user',
+            content: question,
+          },
+          {
+            projectId,
+            role: 'assistant',
+            content: `Found ${result.rowCount} results in ${result.executionTime}ms`,
+            queryResult: result as unknown as Prisma.InputJsonValue,
+          },
+        ],
+      });
+    } catch (persistErr) {
+      this.logger.warn(
+        `Failed to persist chat messages for project ${projectId}: ${
+          persistErr instanceof Error ? persistErr.message : 'Unknown error'
+        }`,
+      );
+    }
   }
 
   /**
@@ -111,17 +217,32 @@ export class AgentService {
   private async generateSQL(
     question: string,
     schemaContext: string,
+    history?: QueryHistoryItem[],
   ): Promise<string> {
+    const recentHistory = history?.slice(-2) ?? [];
+    const historyBlock =
+      recentHistory.length > 0
+        ? `\n\nRECENT CONVERSATION CONTEXT (use this to resolve follow-up references like "that", "those", or "group by month"):\n${recentHistory
+            .map(
+              (item, idx) =>
+                `${idx + 1}. Question: ${item.question}${
+                  item.sql ? `\n   Previous SQL: ${item.sql}` : ''
+                }`,
+            )
+            .join('\n')}`
+        : '';
+
     const systemPrompt = `You are an expert SQL query generator for PostgreSQL. You help users query their uploaded CSV data.
 
 AVAILABLE TABLES:
-${schemaContext}
+${schemaContext}${historyBlock}
 
 IMPORTANT RULES:
 1. All columns are TEXT type. You MUST use CAST for any numeric operations:
    - For numbers: CAST(column_name AS NUMERIC)
    - For integers: CAST(column_name AS INTEGER)
    - For dates: CAST(column_name AS DATE) or TO_DATE(column_name, 'YYYY-MM-DD')
+   - Guard against NULL/empty values with NULLIF(column_name, '') before casting when helpful.
 
 2. Determine table relationships by column name similarity:
    - Look for columns like 'id', 'user_id', 'customer_id', 'order_id' etc.
@@ -129,7 +250,7 @@ IMPORTANT RULES:
 
 3. Use double quotes for table and column names: "table_name"."column_name"
 
-4. Return ONLY the SQL query, no explanations, no markdown, no code blocks.
+4. Return ONLY a single SELECT (or WITH ... SELECT) SQL query, no explanations, no markdown, no code blocks, no comments, and no trailing multiple statements.
 
 5. Always limit results to 1000 rows maximum unless the user asks for a specific count.
 
@@ -342,7 +463,7 @@ Recommendation types:
       const isNumeric =
         typeof value === 'number' ||
         (typeof value === 'string' && !isNaN(Number(value)) && value !== '') ||
-        (value && typeof (value as any).toNumber === 'function' && !isNaN(Number((value as any).toNumber())));
+        (this.isDecimalLike(value) && !isNaN(Number(value.toNumber())));
 
       if (isNumeric) {
         numericColumns.push(col);
@@ -393,8 +514,10 @@ Recommendation types:
           const value = data[0][col];
           return (
             typeof value === 'number' ||
-            (typeof value === 'string' && !isNaN(Number(value)) && value !== '') ||
-            (value && typeof (value as any).toNumber === 'function' && !isNaN(Number((value as any).toNumber())))
+            (typeof value === 'string' &&
+              !isNaN(Number(value)) &&
+              value !== '') ||
+            (this.isDecimalLike(value) && !isNaN(Number(value.toNumber())))
           );
         });
       const xAxis = categoryColumns[0] || columns.find((col) => col !== yAxis);
@@ -478,169 +601,233 @@ Recommendation types:
     projectId: string,
     question: string,
     userId: string,
+    history?: QueryHistoryItem[],
   ): Promise<QueryResult> {
     const startTime = Date.now();
+    const trimmedQuestion = question.trim();
 
-    // Check query limit before executing
-    await this.subscriptionService.checkQueryLimit(userId);
+    // Enforce multi-tenant project ownership before accessing any data or credits
+    await this.projectsService.findOne(projectId, userId);
 
-    // Check cache
-    const cacheKey = `proj:${projectId}:q:${crypto.createHash('md5').update(question).digest('hex')}`;
-    let cachedResult: QueryResult | undefined;
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call
-      cachedResult = (await this.cacheManager.get<QueryResult>(
-        cacheKey,
-      )) as QueryResult | undefined;
-    } catch (cacheError) {
-      this.logger.error(`Cache read failed: ${cacheError instanceof Error ? cacheError.message : 'Unknown error'}`);
-    }
-
-    if (cachedResult) {
-      this.logger.log(`Cache hit for question: ${question}`);
-      // Still increment usage even for cached queries
-      await this.subscriptionService.incrementQueryCount(userId);
-      return cachedResult;
-    }
-
-    // Build schema context
-    const schemaContext = await this.buildSchemaContext(projectId);
-
-    this.logger.log(`Generating SQL for question: ${question}`);
-
-    // Detect if user wants a specific chart type
-    const requestedChartType = this.detectChartRequest(question);
-
-    // Generate SQL
-    const sql = await this.generateSQL(question, schemaContext);
-
-    this.logger.log(`Generated SQL: ${sql}`);
-
-    // Validate SQL (basic safety check)
-    const sqlUpper = sql.toUpperCase().trim();
-    if (
-      sqlUpper.startsWith('DROP') ||
-      sqlUpper.startsWith('DELETE') ||
-      sqlUpper.startsWith('TRUNCATE') ||
-      sqlUpper.startsWith('ALTER') ||
-      sqlUpper.startsWith('CREATE') ||
-      sqlUpper.startsWith('INSERT') ||
-      sqlUpper.startsWith('UPDATE')
-    ) {
+    // Load schemas and fail fast if no datasets exist (before charging credits)
+    const schemas = await this.uploadService.getProjectSchemas(projectId);
+    if (schemas.length === 0) {
       throw new BadRequestException(
-        'Only SELECT queries are allowed for data analysis.',
+        'No tables found in this project. Please upload CSV files first.',
       );
     }
 
-    // Execute query with auto-retry
-    let data: Record<string, unknown>[] = [];
-    let currentSQL = sql;
-    let attempts = 0;
-    const maxRetries = 1;
+    const allowedTables = schemas.map((s) => s.tableName);
+    const hasHistory = Boolean(history && history.length > 0);
+    const schemaSignature = this.buildSchemaSignature(schemas);
+    const normalizedQuestion = trimmedQuestion.toLowerCase();
+    const cacheKey = `proj:${projectId}:v:${schemaSignature}:q:${crypto
+      .createHash('md5')
+      .update(normalizedQuestion)
+      .digest('hex')}`;
 
-    while (attempts <= maxRetries) {
+    // Check cache only for standalone queries (follow-ups depend on conversation context)
+    if (!hasHistory) {
+      let cachedResult: QueryResult | undefined;
       try {
-        data = await this.prisma.$queryRawUnsafe(currentSQL);
-        break; // Success
-      } catch (error) {
-        const errorMsg =
-          error instanceof Error ? error.message : 'Unknown error';
-
-        // Check if error is due to a missing relation (PostgreSQL 42P01 - table doesn't exist in DB)
-        const missingRelationMatch = errorMsg.match(
-          /relation "([^"]+)" does not exist/i,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call
+        cachedResult = (await this.cacheManager.get<QueryResult>(cacheKey)) as
+          | QueryResult
+          | undefined;
+      } catch (cacheError) {
+        this.logger.error(
+          `Cache read failed: ${cacheError instanceof Error ? cacheError.message : 'Unknown error'}`,
         );
-        if (missingRelationMatch) {
-          let tableName = missingRelationMatch[1];
-          if (tableName.startsWith('public.')) {
-            tableName = tableName.substring(7); // Remove "public." prefix
-          }
+      }
 
-          const meta = await this.prisma.tableMetadata.findFirst({
-            where: { projectId, tableName },
-          });
-
-          if (meta) {
-            throw new BadRequestException(
-              `The table dataset for "${meta.originalName}" is missing from the database (likely due to a recent schema reset or migration). Please delete the dataset "${meta.originalName}" from the sidebar and re-upload the CSV file to restore it.`,
-            );
-          }
-        }
-
-        attempts++;
-        if (attempts > maxRetries) {
-          this.logger.error(`SQL execution failed after retries: ${errorMsg}`);
-          throw new BadRequestException(
-            `Failed to execute query: ${errorMsg}. SQL: ${currentSQL}`,
-          );
-        }
-
-        this.logger.warn(
-          `SQL execution failed (Attempt ${attempts}): ${errorMsg}`,
-        );
-
-        try {
-          // Attempt to fix the SQL
-          currentSQL = await this.fixSQL(question, currentSQL, errorMsg);
-          this.logger.log(`Retrying with corrected SQL: ${currentSQL}`);
-        } catch {
-          // If fixing fails, throw original error
-          throw new BadRequestException(
-            `Failed to execute query: ${errorMsg}. SQL: ${currentSQL}`,
-          );
-        }
+      if (cachedResult) {
+        this.logger.log(`Cache hit for question: ${trimmedQuestion}`);
+        // Do NOT charge a credit on a cache hit
+        await this.persistChatTurn(projectId, trimmedQuestion, cachedResult);
+        return cachedResult;
       }
     }
 
-    // Generate recommendations and summary
-    const { recommendations, summary } = await this.generateRecommendations(
-      question,
-      schemaContext,
-      data,
-      currentSQL,
+    // Atomically reserve 1 credit before calling Groq/SQL
+    await this.subscriptionService.reserveQueryCredit(
+      userId,
+      trimmedQuestion.slice(0, 120),
     );
 
-    const executionTime = Date.now() - startTime;
-
-    // Suggest chart type
-    const chartSuggestion = this.suggestChart(currentSQL, data, requestedChartType);
-
-    const sanitizedData = this.sanitizeBigInt(data) as Record<
-      string,
-      unknown
-    >[];
-    const result = {
-      sql: currentSQL, // Return the actually executed SQL (it might have been fixed)
-      data: sanitizedData,
-      rowCount: data.length,
-      chartSuggestion,
-      recommendations,
-      summary,
-      executionTime,
-    };
-
-    // Increment query usage
-    await this.subscriptionService.incrementQueryCount(userId);
-
-    // Cache the result (1 hour TTL)
     try {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call
-      await this.cacheManager.set(cacheKey, result, 3600 * 1000);
-    } catch (cacheError) {
-      this.logger.error(`Cache write failed: ${cacheError instanceof Error ? cacheError.message : 'Unknown error'}`);
-    }
+      // Build schema context enriched with sample rows
+      const schemaContext = await this.buildSchemaContext(schemas);
 
-    return result;
+      this.logger.log(`Generating SQL for question: ${trimmedQuestion}`);
+
+      // Detect if user wants a specific chart type
+      const requestedChartType = this.detectChartRequest(trimmedQuestion);
+
+      // Generate & strictly validate SQL
+      const rawSql = await this.generateSQL(
+        trimmedQuestion,
+        schemaContext,
+        history,
+      );
+      let currentSQL = validateReadOnlyProjectSql(rawSql, allowedTables);
+
+      this.logger.log(`Validated SQL: ${currentSQL}`);
+
+      // Execute query inside read-only transaction with statement timeout & auto-retry
+      let data: Record<string, unknown>[] = [];
+      let attempts = 0;
+      const maxRetries = 1;
+
+      while (attempts <= maxRetries) {
+        try {
+          data = await this.prisma.$transaction(
+            async (tx) => {
+              await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
+              await tx.$executeRawUnsafe(
+                "SET LOCAL statement_timeout = '8000ms'",
+              );
+              return tx.$queryRawUnsafe<Record<string, unknown>[]>(currentSQL);
+            },
+            { timeout: 10000 },
+          );
+          break; // Success
+        } catch (error) {
+          const errorMsg =
+            error instanceof Error ? error.message : 'Unknown error';
+
+          // Check if error is due to a missing relation (PostgreSQL 42P01)
+          const missingRelationMatch = errorMsg.match(
+            /relation "([^"]+)" does not exist/i,
+          );
+          if (missingRelationMatch) {
+            let tableName = missingRelationMatch[1];
+            if (tableName.startsWith('public.')) {
+              tableName = tableName.substring(7);
+            }
+
+            const meta = await this.prisma.tableMetadata.findFirst({
+              where: { projectId, tableName },
+            });
+
+            if (meta) {
+              throw new BadRequestException(
+                `The table dataset for "${meta.originalName}" is missing from the database (likely due to a recent schema reset or migration). Please delete the dataset "${meta.originalName}" from the sidebar and re-upload the CSV file to restore it.`,
+              );
+            }
+          }
+
+          attempts++;
+          if (attempts > maxRetries) {
+            this.logger.error(
+              `SQL execution failed after retries: ${errorMsg}`,
+            );
+            throw new BadRequestException(
+              `Failed to execute query: ${errorMsg}. SQL: ${currentSQL}`,
+            );
+          }
+
+          this.logger.warn(
+            `SQL execution failed (Attempt ${attempts}): ${errorMsg}`,
+          );
+
+          try {
+            const fixedRaw = await this.fixSQL(
+              trimmedQuestion,
+              currentSQL,
+              errorMsg,
+            );
+            currentSQL = validateReadOnlyProjectSql(fixedRaw, allowedTables);
+            this.logger.log(`Retrying with validated SQL: ${currentSQL}`);
+          } catch (fixError) {
+            if (fixError instanceof BadRequestException) {
+              throw fixError;
+            }
+            throw new BadRequestException(
+              `Failed to execute query: ${errorMsg}. SQL: ${currentSQL}`,
+            );
+          }
+        }
+      }
+
+      // Generate recommendations and summary
+      const { recommendations, summary } = await this.generateRecommendations(
+        trimmedQuestion,
+        schemaContext,
+        data,
+        currentSQL,
+      );
+
+      const executionTime = Date.now() - startTime;
+
+      // Suggest chart type
+      const chartSuggestion = this.suggestChart(
+        currentSQL,
+        data,
+        requestedChartType,
+      );
+
+      const sanitizedData = this.sanitizeBigInt(data) as Record<
+        string,
+        unknown
+      >[];
+      const result: QueryResult = {
+        sql: currentSQL,
+        data: sanitizedData,
+        rowCount: data.length,
+        chartSuggestion,
+        recommendations,
+        summary,
+        executionTime,
+      };
+
+      // Persist chat turn non-fatally
+      await this.persistChatTurn(projectId, trimmedQuestion, result);
+
+      // Cache standalone queries (1 hour TTL)
+      if (!hasHistory) {
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call
+          await this.cacheManager.set(cacheKey, result, 3600 * 1000);
+        } catch (cacheError) {
+          this.logger.error(
+            `Cache write failed: ${cacheError instanceof Error ? cacheError.message : 'Unknown error'}`,
+          );
+        }
+      }
+
+      return result;
+    } catch (error) {
+      // Automatically refund reserved credit when execution fails permanently
+      try {
+        await this.subscriptionService.refundQueryCredit(
+          userId,
+          'Query execution failed',
+        );
+      } catch (refundError) {
+        this.logger.error(
+          `Failed to refund credit for user ${userId}: ${
+            refundError instanceof Error ? refundError.message : 'Unknown error'
+          }`,
+        );
+      }
+      throw error;
+    }
   }
 
   /**
-   * Get sample data from a specific table
+   * Get sample data from a specific table (ownership-checked & read-only)
    */
   async previewTable(
     projectId: string,
     tableName: string,
+    userId: string,
     limit = 10,
   ): Promise<Record<string, unknown>[]> {
+    // Enforce multi-tenant project ownership
+    await this.projectsService.findOne(projectId, userId);
+
+    const safeLimit = Math.min(Math.max(Math.trunc(limit) || 10, 1), 100);
+
     // Verify table belongs to project
     const table = await this.prisma.tableMetadata.findFirst({
       where: { projectId, tableName },
@@ -652,11 +839,30 @@ Recommendation types:
       );
     }
 
-    const data = await this.prisma.$queryRawUnsafe(
-      `SELECT * FROM "${tableName}" LIMIT ${limit}`,
+    const data = await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
+        await tx.$executeRawUnsafe("SET LOCAL statement_timeout = '5000ms'");
+        return tx.$queryRawUnsafe<Record<string, unknown>[]>(
+          `SELECT * FROM "${table.tableName}" LIMIT ${safeLimit}`,
+        );
+      },
+      { timeout: 7000 },
     );
 
     return this.sanitizeBigInt(data) as Record<string, unknown>[];
+  }
+
+  /**
+   * Type guard for Prisma/Decimal.js numeric objects exposing toNumber()
+   */
+  private isDecimalLike(value: unknown): value is { toNumber: () => number } {
+    return (
+      typeof value === 'object' &&
+      value !== null &&
+      'toNumber' in value &&
+      typeof (value as { toNumber?: unknown }).toNumber === 'function'
+    );
   }
 
   /**
@@ -673,8 +879,8 @@ Recommendation types:
     }
 
     // Handle Decimal objects
-    if (obj && typeof (obj as any).toNumber === 'function') {
-      return (obj as any).toNumber();
+    if (this.isDecimalLike(obj)) {
+      return obj.toNumber();
     }
 
     // Handle Date objects
