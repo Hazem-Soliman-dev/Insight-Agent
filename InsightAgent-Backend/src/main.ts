@@ -8,7 +8,9 @@ import { AppModule } from './app.module';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
 
   // Enable graceful shutdown hooks to ensure Node receives and handles SIGTERM from Railway properly
   app.enableShutdownHooks();
@@ -19,28 +21,66 @@ async function bootstrap() {
   // Security: Helmet for HTTP headers
   app.use(helmet());
 
-  // Security: Rate limiting (100 requests per 15 minutes per IP)
+  // Security: General rate limiting (300 requests per 15 minutes per IP)
   app.use(
     rateLimit({
       windowMs: 15 * 60 * 1000, // 15 minutes
-      max: 100, // limit each IP to 100 requests per windowMs
+      max: 300,
       message: {
         statusCode: 429,
         message: 'Too many requests, please try again later.',
       },
       standardHeaders: true,
       legacyHeaders: false,
-      // Skip rate limiting for health check endpoint to prevent Railway health check failures
-      skip: (req) => req.path === '/api/health' || req.originalUrl === '/api/health',
+      // Skip rate limiting for health probes and Polar webhooks
+      skip: (req) =>
+        req.path === '/api/health' ||
+        req.originalUrl === '/api/health' ||
+        req.path === '/api/polar/webhook' ||
+        req.originalUrl === '/api/polar/webhook',
+    }),
+  );
+
+  // Security: Stricter rate limit for AI query execution (30 requests per 15 minutes per IP)
+  app.use(
+    '/api/agent/query',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max: 30,
+      message: {
+        statusCode: 429,
+        message:
+          'Too many AI queries in a short period. Please wait a few minutes and try again.',
+      },
+      standardHeaders: true,
+      legacyHeaders: false,
     }),
   );
 
   // Performance: Compression
   app.use(compression());
 
-  // Security: CORS with environment-based origins
+  // Security: CORS with environment-based origins and preview URL regex patterns
   const allowedOrigins =
-    process.env.ALLOWED_ORIGINS?.split(',').map((o) => o.trim()) || [];
+    process.env.ALLOWED_ORIGINS?.split(',')
+      .map((o) => o.trim())
+      .filter(Boolean) || [];
+
+  const defaultPreviewPattern =
+    '^https://insight-agent-front.*-hazem-solimans-projects-3629e232\\.vercel\\.app$';
+  const rawPatterns = process.env.ALLOWED_ORIGIN_PATTERNS?.split(',')
+    .map((p) => p.trim())
+    .filter(Boolean) || [defaultPreviewPattern];
+
+  const allowedOriginRegexes: RegExp[] = [];
+  for (const pattern of rawPatterns) {
+    try {
+      allowedOriginRegexes.push(new RegExp(pattern));
+    } catch {
+      logger.warn(`Ignoring invalid ALLOWED_ORIGIN_PATTERNS regex: ${pattern}`);
+    }
+  }
+
   const isProduction = process.env.NODE_ENV === 'production';
 
   app.enableCors({
@@ -58,13 +98,18 @@ async function bootstrap() {
         callback(null, true);
         return;
       }
-      // Check if origin is in the allowed list
-      if (origin && allowedOrigins.includes(origin)) {
+      // Check exact allowed origins
+      if (allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      // Check preview deployment regex patterns
+      if (allowedOriginRegexes.some((regex) => regex.test(origin))) {
         callback(null, true);
         return;
       }
       // In development, allow localhost
-      if (!isProduction && origin && origin.includes('localhost')) {
+      if (!isProduction && origin.includes('localhost')) {
         callback(null, true);
         return;
       }

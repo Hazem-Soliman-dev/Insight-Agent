@@ -42,6 +42,22 @@ export class ProjectsController {
     return this.projectsService.getProjectTables(id, user.id);
   }
 
+  @Get(':id/messages')
+  getProjectMessages(
+    @Param('id') id: string,
+    @CurrentUser() user: client.User,
+  ) {
+    return this.projectsService.getProjectMessages(id, user.id);
+  }
+
+  @Delete(':id/messages')
+  clearProjectMessages(
+    @Param('id') id: string,
+    @CurrentUser() user: client.User,
+  ) {
+    return this.projectsService.clearProjectMessages(id, user.id);
+  }
+
   @Patch(':id')
   update(
     @Param('id') id: string,

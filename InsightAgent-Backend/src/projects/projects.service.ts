@@ -85,4 +85,21 @@ export class ProjectsService {
     const project = await this.findOne(projectId, userId);
     return project.tables;
   }
+
+  async getProjectMessages(projectId: string, userId: string) {
+    await this.findOne(projectId, userId);
+    return this.prisma.queryMessage.findMany({
+      where: { projectId },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+    });
+  }
+
+  async clearProjectMessages(projectId: string, userId: string) {
+    await this.findOne(projectId, userId);
+    await this.prisma.queryMessage.deleteMany({
+      where: { projectId },
+    });
+    return { success: true };
+  }
 }
