@@ -74,7 +74,14 @@ export default function RegisterPage() {
         </div>
         
         <p className="text-center text-xs text-zinc-500 mt-8 max-w-[320px]">
-          By registering, you agree to our Terms of Service and Privacy Policy
+          By registering, you agree to our{' '}
+          <Link href="/terms" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">
+            Terms of Service
+          </Link>{' '}
+          and{' '}
+          <Link href="/privacy" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">
+            Privacy Policy
+          </Link>
         </p>
       </div>
     </div>
