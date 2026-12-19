@@ -38,6 +38,7 @@ model Project {
   userId    String
   user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   tables    TableMetadata[]
+  messages  QueryMessage[]
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt
 
@@ -57,12 +58,26 @@ model TableMetadata {
 }
 
 model CreditTransaction {
-  id        String          @id @default(uuid())
-  userId    String
-  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  amount    Int
-  type      TransactionType
-  createdAt DateTime        @default(now())
+  id          String          @id @default(uuid())
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount      Int
+  type        TransactionType
+  externalId  String?         @unique
+  description String?
+  createdAt   DateTime        @default(now())
 
   @@index([userId])
+}
+
+model QueryMessage {
+  id          String   @id @default(uuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  role        String
+  content     String
+  queryResult Json?
+  createdAt   DateTime @default(now())
+
+  @@index([projectId, createdAt])
 }
