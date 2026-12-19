@@ -57,25 +57,18 @@ export function Navbar({
   return (
     <>
       {/* Top Desktop & Public Navbar (Hidden on mobile) */}
-      <header className="sticky top-0 z-50 bg-zinc-950/65 backdrop-blur-xl border-b border-white/5 transition-all duration-300 hidden md:block shadow-[0_4px_30px_rgba(0,0,0,0.4)]">
-        {/* Neon Breathing Top Accent Line */}
-        <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-primary/50 to-transparent pointer-events-none" />
+      <header className="sticky top-0 z-50 bg-background/90 backdrop-blur border-b border-border hidden md:block">
 
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between relative">
 
           {/* Left: Brand Identity / Logo */}
           <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 p-0.5 shadow-lg shadow-indigo-500/10 group-hover:shadow-indigo-500/25 transition-all duration-300">
-              <div className="h-full w-full rounded-[10px] bg-zinc-950 flex items-center justify-center">
-                <Brain className="h-4.5 w-4.5 text-indigo-400 group-hover:scale-110 transition-transform duration-300" />
-              </div>
+            <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center">
+              <Brain className="h-4 w-4 text-primary-foreground" />
             </div>
             <div className="flex items-center">
-              <span className="font-extrabold text-sm tracking-tight bg-gradient-to-r from-zinc-100 via-zinc-200 to-zinc-400 bg-clip-text text-transparent group-hover:from-white group-hover:via-zinc-100 group-hover:to-zinc-300 transition-all duration-300">
+              <span className="font-semibold text-[15px] tracking-tight text-foreground">
                 InsightAgent
-              </span>
-              <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-500/30 text-[8px] font-semibold text-indigo-400 uppercase tracking-wider ml-1.5 shadow-sm shadow-indigo-500/5">
-                Agentic
               </span>
             </div>
           </Link>
@@ -91,10 +84,10 @@ export function Navbar({
                 <Link
                   key={link.name}
                   href={link.href}
-                  className={`px-3.5 py-1.5 text-xs font-bold transition-all duration-200 rounded-xl border ${
+                  className={`px-3 py-1.5 text-sm font-medium transition-colors rounded-md ${
                     isActive
-                      ? 'bg-primary/10 border-primary/20 text-primary shadow-sm shadow-primary/5'
-                      : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/30'
+                      ? 'bg-accent text-foreground'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-accent/60'
                   }`}
                 >
                   {link.name}
@@ -116,15 +109,9 @@ export function Navbar({
             {user && (
               <Link
                 href="/pricing"
-                className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-indigo-500/25 bg-indigo-500/10 hover:bg-indigo-500/15 hover:border-indigo-500/45 text-indigo-300 text-xs font-extrabold transition-all duration-300 shadow-[0_0_15px_rgba(99,102,241,0.06)] hover:shadow-[0_0_20px_rgba(99,102,241,0.12)] hover:-translate-y-0.5"
+                className="flex items-center gap-2 px-3 py-1.5 rounded-md border border-border bg-card hover:bg-accent text-foreground text-sm font-medium transition-colors"
               >
-                <div className="relative flex items-center justify-center">
-                  <Coins className="h-4 w-4 text-indigo-400 animate-pulse" />
-                  <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
-                  </span>
-                </div>
+                <Coins className="h-4 w-4 text-muted-foreground" />
                 <span>{user.creditsBalance} credits</span>
               </Link>
             )}
@@ -135,13 +122,13 @@ export function Navbar({
                 <Button
                   asChild
                   variant="ghost"
-                  className="text-zinc-300 hover:text-zinc-100 hover:bg-zinc-900/60 text-xs font-bold px-3.5 py-2 rounded-xl"
+                  className="text-muted-foreground hover:text-foreground text-sm font-medium px-3.5 rounded-md"
                 >
                   <Link href="/login">Sign In</Link>
                 </Button>
                 <Button
                   asChild
-                  className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-md shadow-indigo-600/20 border border-indigo-500/30 transition-colors"
+                  className="bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium px-4 rounded-md"
                 >
                   <Link href="/register">Get Started Free</Link>
                 </Button>
@@ -154,10 +141,10 @@ export function Navbar({
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
-                    className="h-9 w-9 rounded-xl border border-zinc-800/80 bg-zinc-900/40 hover:bg-zinc-800/80 text-zinc-300 hover:text-zinc-100 transition-all duration-200 p-0 flex items-center justify-center focus-visible:ring-1 focus-visible:ring-indigo-500/50 cursor-pointer"
+                    className="h-9 w-9 rounded-full border border-border bg-card hover:bg-accent text-foreground p-0 flex items-center justify-center focus-visible:ring-1 focus-visible:ring-indigo-500/50 cursor-pointer"
                   >
                     {user.name ? (
-                      <div className="h-6 w-6 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-[10px] font-bold text-white shadow-md shadow-indigo-500/10">
+                      <div className="h-6 w-6 rounded-full bg-primary flex items-center justify-center text-[11px] font-semibold text-primary-foreground">
                         {user.name.charAt(0).toUpperCase()}
                       </div>
                     ) : (
