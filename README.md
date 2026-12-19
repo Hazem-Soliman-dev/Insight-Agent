@@ -18,7 +18,7 @@ AI-powered business intelligence platform — upload CSV files, ask questions in
 - **Multi-File CSV Upload & Cleaning**: Drag-and-drop CSVs (up to 20 MB) with column deduplication, currency/comma/percent normalization (`$1,250.50` -> numeric-safe values), and atomic staging-table replacement on re-upload.
 - **1-Click Sample E-Commerce Dataset**: Try the platform instantly with bundled `customers.csv` and `orders.csv` datasets.
 - **Read-Only SQL Sandbox & Multi-Tenant Security**: Strict ownership checks on every endpoint, project-scoped table allowlisting (blocking system catalogs and app tables), single-statement enforcement, and read-only PostgreSQL transactions with `statement_timeout`.
-- **AI-Powered Text-to-SQL & Follow-Ups**: Powered by Groq (`llama-3.3-70b-versatile`) with compact sample-row context, smart `JOIN` inference, auto-retry SQL repair, and conversation history for follow-up questions.
+- **AI-Powered Text-to-SQL & Follow-Ups**: Powered by Groq (`openai/gpt-oss-120b` with automatic fallback) with compact sample-row context, smart `JOIN` inference, auto-retry SQL repair, and conversation history for follow-up questions.
 - **Persistent Chat History & Smart Caching**: Saved `QueryMessage` threads per project with schema-versioned Redis cache keys (`0` credits charged on cache hits or failed queries, automatic credit refunds).
 - **Interactive Chart Switcher & Safe Exports**: Switch between **Bar**, **Line**, **Area**, and **Pie** charts client-side without extra credits, export full results to RFC-4180 **CSV**, or generate XSS-safe printable **PDF** reports.
 - **Clerk Auth & Polar Credits**: Fresh async Clerk JWT interceptor, Polar pay-as-you-go credit packs with idempotent webhook fulfillment (`externalId`), atomic credit deduction, transaction ledger on `/usage`, and real DB-aggregated Admin analytics.
@@ -28,7 +28,7 @@ AI-powered business intelligence platform — upload CSV files, ask questions in
 ### Backend (`InsightAgent-Backend` — Deployed on Railway)
 - **NestJS 11** + **TypeScript**
 - **Prisma 6** + **PostgreSQL** (Neon)
-- **Groq SDK** (`llama-3.3-70b-versatile` & `llama-3.1-8b-instant`)
+- **Groq SDK** (`openai/gpt-oss-120b` & `openai/gpt-oss-20b` with automatic fallback)
 - **Clerk Backend SDK** for JWT verification & user sync
 - **Polar SDK** for checkout sessions & signed webhook verification
 - **Redis** caching (`cache-manager-redis-yet`) with graceful memory fallback

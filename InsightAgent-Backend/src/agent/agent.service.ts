@@ -14,6 +14,10 @@ import { SubscriptionService } from '../subscription/subscription.service';
 import { validateReadOnlyProjectSql } from './sql-validator';
 import type { Prisma } from '@prisma/client';
 import Groq from 'groq-sdk';
+import type {
+  ChatCompletion,
+  ChatCompletionCreateParamsNonStreaming,
+} from 'groq-sdk/resources/chat/completions';
 
 export interface QueryHistoryItem {
   question: string;
@@ -212,6 +216,110 @@ export class AgentService {
   }
 
   /**
+   * Build deduplicated candidate list of Groq models for a task.
+   */
+  private getModelCandidates(kind: 'sql' | 'fast'): string[] {
+    const raw =
+      kind === 'sql'
+        ? [
+            process.env.GROQ_SQL_MODEL,
+            'openai/gpt-oss-120b',
+            'openai/gpt-oss-20b',
+            'llama-3.1-8b-instant',
+          ]
+        : [
+            process.env.GROQ_FAST_MODEL,
+            'openai/gpt-oss-20b',
+            'openai/gpt-oss-120b',
+            'llama-3.1-8b-instant',
+          ];
+
+    return Array.from(
+      new Set(raw.map((m) => m?.trim()).filter((m): m is string => Boolean(m))),
+    );
+  }
+
+  /**
+   * Detect Groq model-unavailable / retired errors (404, model_not_found, model_decommissioned).
+   */
+  private isModelUnavailableError(error: unknown): boolean {
+    if (!error || typeof error !== 'object') return false;
+    const err = error as { status?: number; code?: string; message?: string };
+    if (err.status === 404) return true;
+    const msg = `${err.code ?? ''} ${err.message ?? ''}`.toLowerCase();
+    return (
+      msg.includes('model_not_found') ||
+      msg.includes('model_decommissioned') ||
+      msg.includes('does not exist or you do not have access')
+    );
+  }
+
+  /**
+   * Call Groq chat completions with automatic fallback across candidate models,
+   * and final dynamic discovery via models.list() if all configured IDs are retired.
+   */
+  private async createCompletionWithFallback(
+    kind: 'sql' | 'fast',
+    params: Omit<ChatCompletionCreateParamsNonStreaming, 'model'>,
+  ): Promise<ChatCompletion> {
+    const candidates = this.getModelCandidates(kind);
+    let lastError: unknown;
+
+    for (const model of candidates) {
+      try {
+        return await this.groq.chat.completions.create({
+          ...params,
+          model,
+        });
+      } catch (error) {
+        if (!this.isModelUnavailableError(error)) {
+          throw error;
+        }
+        lastError = error;
+        this.logger.warn(
+          `Groq model "${model}" is unavailable; trying next fallback model.`,
+        );
+      }
+    }
+
+    // Dynamic last-resort discovery from Groq's live model catalog
+    try {
+      const listed = await this.groq.models.list();
+      const skipPattern = /(whisper|tts|guard|safeguard|prompt-guard|playai)/i;
+      const fallbackModel = listed.data?.find((m) => {
+        const isActive =
+          'active' in m ? (m as { active?: boolean }).active !== false : true;
+        return (
+          Boolean(m.id) &&
+          !candidates.includes(m.id) &&
+          !skipPattern.test(m.id) &&
+          isActive
+        );
+      })?.id;
+
+      if (fallbackModel) {
+        this.logger.warn(
+          `All configured Groq models failed; retrying with discovered model "${fallbackModel}".`,
+        );
+        return await this.groq.chat.completions.create({
+          ...params,
+          model: fallbackModel,
+        });
+      }
+    } catch (listError) {
+      this.logger.warn(
+        `Failed to query Groq models catalog: ${
+          listError instanceof Error ? listError.message : 'Unknown error'
+        }`,
+      );
+    }
+
+    throw lastError instanceof Error
+      ? lastError
+      : new Error('No available Groq chat model found');
+  }
+
+  /**
    * Generate SQL query using Groq AI
    */
   private async generateSQL(
@@ -270,14 +378,13 @@ IMPORTANT RULES:
 Return ONLY the raw SQL query, nothing else.`;
 
     try {
-      const completion = await this.groq.chat.completions.create({
-        model: 'llama-3.3-70b-versatile',
+      const completion = await this.createCompletionWithFallback('sql', {
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
         temperature: 0.1,
-        max_tokens: 1024,
+        max_tokens: 2048,
       });
 
       const sql = completion.choices[0]?.message?.content?.trim();
@@ -322,10 +429,10 @@ RULES:
 3. Return ONLY the corrected SQL query. No markdown, no explanation.`;
 
     try {
-      const completion = await this.groq.chat.completions.create({
-        model: 'llama-3.3-70b-versatile',
+      const completion = await this.createCompletionWithFallback('sql', {
         messages: [{ role: 'system', content: systemPrompt }],
         temperature: 0.1,
+        max_tokens: 2048,
       });
 
       const sql = completion.choices[0]?.message?.content?.trim();
@@ -390,8 +497,7 @@ Recommendation types:
 - anomaly: Find outliers or unusual patterns`;
 
     try {
-      const completion = await this.groq.chat.completions.create({
-        model: 'llama-3.1-8b-instant',
+      const completion = await this.createCompletionWithFallback('fast', {
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: systemPrompt },
@@ -401,7 +507,7 @@ Recommendation types:
           },
         ],
         temperature: 0.3,
-        max_tokens: 1024,
+        max_tokens: 2048,
       });
 
       const response = completion.choices[0]?.message?.content?.trim();
