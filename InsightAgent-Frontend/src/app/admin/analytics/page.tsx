@@ -9,7 +9,6 @@ import {
   Zap, 
   Coins, 
   Loader2, 
-  ArrowUpRight, 
   Calendar, 
   LineChart as LineIcon, 
   BarChart2 
@@ -49,6 +48,8 @@ interface Stats {
   totalQueries: number;
   totalCreditsBalance: number;
   tierDistribution: Record<string, number>;
+  monthlyUserGrowth?: Array<{ name: string; Users: number }>;
+  dailyQueryVolume?: Array<{ day: string; Queries: number }>;
 }
 
 export default function AnalyticsPage() {
@@ -90,27 +91,17 @@ export default function AnalyticsPage() {
     );
   }
 
-  // --- MOCK DATA INJECTION INTEGRATED WITH LIVE SYSTEM TOTALS ---
-  
-  // 1. User Growth over 6 months (Ending at current live totalUsers)
-  const usersMonthlyData = [
-    { name: 'Dec', Users: Math.round(stats.totalUsers * 0.4) },
-    { name: 'Jan', Users: Math.round(stats.totalUsers * 0.55) },
-    { name: 'Feb', Users: Math.round(stats.totalUsers * 0.68) },
-    { name: 'Mar', Users: Math.round(stats.totalUsers * 0.78) },
-    { name: 'Apr', Users: Math.round(stats.totalUsers * 0.9) },
-    { name: 'May (Current)', Users: stats.totalUsers },
+  // Real DB-aggregated time-series returned by /api/users/stats
+  const usersMonthlyData = stats.monthlyUserGrowth ?? [
+    { name: 'Current', Users: stats.totalUsers },
   ];
 
-  // 2. Query Usage trend over 30 days (Daily queries)
-  const queryDailyData = [
-    { day: 'Day 1-5', Queries: Math.round(stats.totalQueries * 0.12) },
-    { day: 'Day 6-10', Queries: Math.round(stats.totalQueries * 0.15) },
-    { day: 'Day 11-15', Queries: Math.round(stats.totalQueries * 0.18) },
-    { day: 'Day 16-20', Queries: Math.round(stats.totalQueries * 0.22) },
-    { day: 'Day 21-25', Queries: Math.round(stats.totalQueries * 0.16) },
-    { day: 'Day 26-30', Queries: Math.round(stats.totalQueries * 0.17) },
+  const queryDailyData = stats.dailyQueryVolume ?? [
+    { day: 'Last 30d', Queries: stats.totalQueries },
   ];
+
+  const avgProjectsPerUser = stats.totalUsers > 0 ? (stats.totalProjects / stats.totalUsers).toFixed(1) : '0.0';
+  const avgQueriesPerProject = stats.totalProjects > 0 ? (stats.totalQueries / stats.totalProjects).toFixed(1) : '0.0';
 
   // 3. User distribution across credit packages (REAL DATA from api tierDistribution!)
   const distributionData = Object.entries(stats.tierDistribution || {}).map(([key, value]) => {
@@ -171,8 +162,8 @@ export default function AnalyticsPage() {
             <div className="space-y-1">
               <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">Growth Rate</span>
               <h3 className="text-2xl font-black text-zinc-100">{stats.totalUsers} Users</h3>
-              <span className="text-[10px] text-emerald-400 font-extrabold flex items-center gap-0.5 mt-0.5">
-                <ArrowUpRight className="h-3 w-3 inline" /> +15.4% MoM
+              <span className="text-[10px] text-zinc-500 font-bold uppercase mt-0.5 block">
+                Registered accounts (live)
               </span>
             </div>
             <div className="h-10 w-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 group-hover:scale-105 transition-transform duration-200">
@@ -187,8 +178,8 @@ export default function AnalyticsPage() {
             <div className="space-y-1">
               <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">File Repos</span>
               <h3 className="text-2xl font-black text-zinc-100">{stats.totalProjects} Projects</h3>
-              <span className="text-[10px] text-emerald-400 font-extrabold flex items-center gap-0.5 mt-0.5">
-                <ArrowUpRight className="h-3 w-3 inline" /> +8.2% MoM
+              <span className="text-[10px] text-zinc-500 font-bold uppercase mt-0.5 block">
+                Avg {avgProjectsPerUser} / user
               </span>
             </div>
             <div className="h-10 w-10 rounded-xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center text-violet-400 group-hover:scale-105 transition-transform duration-200">
@@ -203,8 +194,8 @@ export default function AnalyticsPage() {
             <div className="space-y-1">
               <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">API Activity</span>
               <h3 className="text-2xl font-black text-zinc-100">{stats.totalQueries} Queries</h3>
-              <span className="text-[10px] text-emerald-400 font-extrabold flex items-center gap-0.5 mt-0.5">
-                <ArrowUpRight className="h-3 w-3 inline" /> +21.6% MoM
+              <span className="text-[10px] text-zinc-500 font-bold uppercase mt-0.5 block">
+                Avg {avgQueriesPerProject} / project
               </span>
             </div>
             <div className="h-10 w-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 group-hover:scale-105 transition-transform duration-200">

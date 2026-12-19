@@ -228,13 +228,17 @@ export default function AdminDashboard() {
               </div>
 
               <div className="flex items-center justify-between p-3 rounded-xl bg-zinc-900/40 border border-zinc-900/60 text-xs">
-                <span className="text-zinc-400 font-semibold">Query Success Ratio</span>
-                <span className="font-black text-emerald-400">99.8%</span>
+                <span className="text-zinc-400 font-semibold">Queries per Project</span>
+                <span className="font-black text-emerald-400">
+                  {((stats.totalQueries / stats.totalProjects) || 0).toFixed(1)}
+                </span>
               </div>
 
               <div className="flex items-center justify-between p-3 rounded-xl bg-zinc-900/40 border border-zinc-900/60 text-xs">
-                <span className="text-zinc-400 font-semibold">Gateway sync status</span>
-                <span className="font-black text-indigo-400">Synced</span>
+                <span className="text-zinc-400 font-semibold">Avg Credits / User</span>
+                <span className="font-black text-indigo-400">
+                  {(((stats.totalCreditsBalance || 0) / stats.totalUsers) || 0).toFixed(1)}
+                </span>
               </div>
             </div>
           </div>
