@@ -1,9 +1,9 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { useUser, useClerk } from '@clerk/nextjs';
-import api from './api';
+import { useUser, useClerk, useAuth as useClerkAuth } from '@clerk/nextjs';
+import api, { setAuthTokenGetter } from './api';
 
 interface User {
   id: string;
@@ -26,13 +26,22 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { user: clerkUser, isLoaded: clerkLoaded } = useUser();
+  const { getToken } = useClerkAuth();
   const { signOut } = useClerk();
   const [localUser, setLocalUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
   const pathname = usePathname();
 
-  const fetchLocalUser = async () => {
+  // Keep Axios token getter wired to Clerk's fresh async JWT fetcher
+  useEffect(() => {
+    setAuthTokenGetter(() => getToken());
+    return () => {
+      setAuthTokenGetter(null);
+    };
+  }, [getToken]);
+
+  const fetchLocalUser = useCallback(async () => {
     try {
       const { data } = await api.get('/auth/me');
       setLocalUser(data.user);
@@ -40,7 +49,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error('Failed to fetch local user details from backend:', error);
       setLocalUser(null);
     }
-  };
+  }, []);
 
   // Sync with Clerk session
   useEffect(() => {
@@ -49,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (clerkUser) {
         setIsLoading(true);
-        // User is logged in with Clerk. Fetch/sync local PostgreSQL user details (including credits)
+        setAuthTokenGetter(() => getToken());
         await fetchLocalUser();
       } else {
         setLocalUser(null);
@@ -58,7 +67,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     syncUser();
-  }, [clerkUser, clerkLoaded]);
+  }, [clerkUser, clerkLoaded, getToken, fetchLocalUser]);
 
   // Redirect authenticated users away from auth pages (client-side)
   useEffect(() => {
@@ -77,17 +86,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     setIsLoading(true);
+    setAuthTokenGetter(null);
     await signOut();
     setLocalUser(null);
     setIsLoading(false);
     router.push('/login');
   };
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     if (clerkUser) {
+      setAuthTokenGetter(() => getToken());
       await fetchLocalUser();
     }
-  };
+  }, [clerkUser, getToken, fetchLocalUser]);
 
   return (
     <AuthContext.Provider

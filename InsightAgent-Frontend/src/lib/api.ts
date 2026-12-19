@@ -1,5 +1,12 @@
 import axios from 'axios';
-import type { Project, UploadResult, QueryResult } from '@/types';
+import type {
+  Project,
+  UploadResult,
+  QueryResult,
+  QueryHistoryItem,
+  PersistedQueryMessage,
+  UsageData,
+} from '@/types';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
@@ -10,82 +17,109 @@ const api = axios.create({
   },
 });
 
-// Helper to set cookie from client-side
-function setCookie(name: string, value: string, days: number = 7) {
-  const expires = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toUTCString();
-  document.cookie = `${name}=${value}; expires=${expires}; path=/; SameSite=Strict`;
+type TokenGetter = () => Promise<string | null>;
+
+let authTokenGetter: TokenGetter | null = null;
+
+/**
+ * Register Clerk's async getToken() callback so every API request sends a fresh JWT.
+ */
+export function setAuthTokenGetter(getter: TokenGetter | null) {
+  authTokenGetter = getter;
 }
 
-function deleteCookie(name: string) {
-  document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;`;
-}
+async function resolveAuthToken(): Promise<string | null> {
+  if (authTokenGetter) {
+    try {
+      const token = await authTokenGetter();
+      if (token) return token;
+    } catch {
+      // Fall through to window.Clerk fallback if hook is momentarily unavailable
+    }
+  }
 
-// Request interceptor to add auth token
-api.interceptors.request.use(
-  (config) => {
-    if (typeof window !== 'undefined') {
-      const getClerkToken = () => {
-        const value = `; ${document.cookie}`;
-        const parts = value.split(`; __session=`);
-        if (parts.length === 2) return parts.pop()?.split(';').shift();
+  if (typeof window !== 'undefined') {
+    const clerkGlobal = (
+      window as unknown as {
+        Clerk?: { session?: { getToken?: () => Promise<string | null> } };
+      }
+    ).Clerk;
+    if (clerkGlobal?.session?.getToken) {
+      try {
+        return await clerkGlobal.session.getToken();
+      } catch {
         return null;
-      };
-      const token = getClerkToken();
+      }
+    }
+  }
+
+  return null;
+}
+
+// Request interceptor to attach a fresh Clerk Bearer JWT
+api.interceptors.request.use(
+  async (config) => {
+    if (typeof window !== 'undefined') {
+      const token = await resolveAuthToken();
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
       }
     }
     return config;
   },
-  (error) => Promise.reject(error)
+  (error) => Promise.reject(error),
 );
 
-// Response interceptor for error logging and token refresh
+// Response interceptor for structured error logging
 api.interceptors.response.use(
   (response) => response,
-  async (error) => {
-    const originalRequest = error.config;
+  (error) => {
+    const status = error.response?.status;
 
-    // Handle subscription limit errors
-    if (error.response?.status === 402) {
-      // Payment Required - subscription limit reached
-      if (typeof window !== 'undefined') {
-        const message = error.response.data?.message || 'Subscription limit reached. Please upgrade your plan.';
-        // You can show a modal here or redirect to pricing
-        console.error('Subscription limit:', message);
-        // Optionally redirect to pricing page
-        // window.location.href = '/pricing';
-      }
+    if (status === 402) {
+      const message =
+        error.response.data?.message ||
+        'Subscription limit reached. Please upgrade your plan.';
+      console.error('Subscription limit:', message);
       return Promise.reject(error);
     }
 
-    if (error.response?.status === 413) {
-      // Payload Too Large - file size limit exceeded
-      if (typeof window !== 'undefined') {
-        const message = error.response.data?.message || 'File size exceeds your plan limit. Please upgrade or use a smaller file.';
-        console.error('File size limit:', message);
+    if (status === 403) {
+      const rawMsg = error.response?.data?.message;
+      const msgText =
+        typeof rawMsg === 'string'
+          ? rawMsg
+          : Array.isArray(rawMsg)
+            ? String(rawMsg[0])
+            : '';
+      if (msgText.toLowerCase().includes('credit')) {
+        console.warn('Out of credits:', msgText);
+        return Promise.reject(error);
       }
+    }
+
+    if (status === 413) {
+      const message =
+        error.response.data?.message ||
+        'File size exceeds your plan limit. Please upgrade or use a smaller file.';
+      console.error('File size limit:', message);
       return Promise.reject(error);
     }
 
-    // Handle unauthorized errors (e.g. session expired or invalid token) without redirect loop
-    if (error.response?.status === 401) {
-      // For Clerk, session/token management is handled by ClerkProvider.
-      // We don't want to redirect unconditionally here to avoid loops.
+    if (status === 401) {
       console.warn('API returned 401 Unauthorized:', error.config?.url);
     }
 
-    console.error('Full API Error Object:', error);
     console.error('API Error Details:', {
       url: error.config?.url,
       method: error.config?.method,
-      status: error.response?.status,
+      status,
       data: error.response?.data,
       message: error.message,
     });
-    
+
     return Promise.reject(error);
-  }
+  },
 );
 
 // Projects API
@@ -113,6 +147,15 @@ export const projectsApi = {
   delete: async (id: string): Promise<void> => {
     await api.delete(`/projects/${id}`);
   },
+
+  getMessages: async (projectId: string): Promise<PersistedQueryMessage[]> => {
+    const { data } = await api.get(`/projects/${projectId}/messages`);
+    return data;
+  },
+
+  clearMessages: async (projectId: string): Promise<void> => {
+    await api.delete(`/projects/${projectId}/messages`);
+  },
 };
 
 // Upload API
@@ -137,20 +180,66 @@ export const uploadApi = {
 
 // Agent API
 export const agentApi = {
-  query: async (projectId: string, question: string): Promise<QueryResult> => {
-    const { data } = await api.post('/agent/query', { projectId, question });
+  query: async (
+    projectId: string,
+    question: string,
+    history?: QueryHistoryItem[],
+  ): Promise<QueryResult> => {
+    const payload: {
+      projectId: string;
+      question: string;
+      history?: QueryHistoryItem[];
+    } = { projectId, question };
+
+    if (history && history.length > 0) {
+      payload.history = history;
+    }
+
+    const { data } = await api.post('/agent/query', payload);
     return data.data;
   },
 
   previewTable: async (
     projectId: string,
     tableName: string,
-    limit = 10
+    limit = 10,
   ): Promise<Record<string, unknown>[]> => {
     const { data } = await api.get(
-      `/agent/preview/${projectId}/${tableName}?limit=${limit}`
+      `/agent/preview/${projectId}/${tableName}?limit=${limit}`,
     );
     return data.data;
+  },
+};
+
+// Subscription API
+export interface CreditPlan {
+  id: string;
+  name: string;
+  credits: number;
+  price: number;
+  description: string;
+}
+
+export const subscriptionApi = {
+  getUsage: async (): Promise<UsageData> => {
+    const { data } = await api.get('/subscription/usage');
+    return data;
+  },
+
+  getPlans: async (): Promise<CreditPlan[]> => {
+    const { data } = await api.get('/subscription/plans');
+    return data;
+  },
+
+  createCheckout: async (
+    planId: string,
+    returnPath?: string,
+  ): Promise<{ url: string | null }> => {
+    const { data } = await api.post('/subscription/checkout', {
+      planId,
+      ...(returnPath ? { returnPath } : {}),
+    });
+    return data;
   },
 };
 

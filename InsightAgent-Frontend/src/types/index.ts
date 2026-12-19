@@ -45,6 +45,43 @@ export interface QueryResult {
   executionTime: number;
 }
 
+export interface QueryHistoryItem {
+  question: string;
+  sql?: string;
+}
+
+export interface PersistedQueryMessage {
+  id: string;
+  projectId: string;
+  role: 'user' | 'assistant';
+  content: string;
+  queryResult?: QueryResult | null;
+  createdAt: string;
+}
+
+export interface CreditTransactionItem {
+  id: string;
+  amount: number;
+  type: 'USAGE' | 'PURCHASE' | 'REFUND';
+  description?: string | null;
+  createdAt: string;
+}
+
+export interface UsageData {
+  creditsBalance: number;
+  projects: {
+    used: number;
+    limit: number;
+  };
+  queries: {
+    totalExecuted: number;
+  };
+  fileSize: {
+    limit: number;
+  };
+  transactions?: CreditTransactionItem[];
+}
+
 export interface Message {
   id: string;
   role: 'user' | 'assistant';
