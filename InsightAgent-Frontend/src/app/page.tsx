@@ -18,8 +18,19 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
-import { projectsApi } from '@/lib/api';
+import { projectsApi, uploadApi } from '@/lib/api';
+import { createSampleDatasetFiles } from '@/lib/sample-datasets';
 import { useAuth } from '@/lib/auth';
 import { toast } from 'sonner';
 import type { Project } from '@/types';
@@ -117,7 +128,7 @@ function MockupDashboard() {
                     <p className="text-[10px] text-zinc-500 font-semibold">{data.rows}</p>
                   </div>
                 </div>
-                <ChevronRight className={`h-3 w-3 shrink-0 transition-transform ${isSelected ? 'text-indigo-450 translate-x-0.5' : 'text-zinc-600'} hidden md:block`} />
+                <ChevronRight className={`h-3 w-3 shrink-0 transition-transform ${isSelected ? 'text-indigo-400 translate-x-0.5' : 'text-zinc-600'} hidden md:block`} />
               </button>
             );
           })}
@@ -155,10 +166,10 @@ function MockupDashboard() {
 
           {/* User Request Bubble */}
           <div className="flex items-start gap-2.5 max-w-[95%] md:max-w-[85%] self-end">
-            <div className="bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-550 hover:to-indigo-450 text-white p-3.5 md:p-4 rounded-2xl rounded-tr-sm shadow-lg shadow-indigo-600/10 transition-all duration-200">
+            <div className="bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white p-3.5 md:p-4 rounded-2xl rounded-tr-sm shadow-lg shadow-indigo-600/10 transition-all duration-200">
               <p className="text-xs font-bold leading-relaxed">{current.query}</p>
             </div>
-            <div className="h-8.5 w-8.5 rounded-xl bg-zinc-900/80 border border-zinc-800 flex items-center justify-center text-xs font-extrabold text-indigo-450 shrink-0 select-none shadow-md">
+            <div className="h-8.5 w-8.5 rounded-xl bg-zinc-900/80 border border-zinc-800 flex items-center justify-center text-xs font-extrabold text-indigo-400 shrink-0 select-none shadow-md">
               U
             </div>
           </div>
@@ -205,7 +216,7 @@ function MockupDashboard() {
               {/* Actionable Suggestions */}
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2 text-xs font-bold text-zinc-400 uppercase tracking-wider pl-1">
-                  <Sparkles className="h-3.5 w-3.5 text-indigo-450" />
+                  <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
                   <span>Actionable Recommendations</span>
                 </div>
                 <div className="grid grid-cols-1 gap-2.5">
@@ -235,6 +246,9 @@ function HomeContent() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
+  const [isCreatingDemo, setIsCreatingDemo] = useState(false);
+  const [projectToDelete, setProjectToDelete] = useState<string | null>(null);
+  const [isDeletingProject, setIsDeletingProject] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -283,18 +297,40 @@ function HomeContent() {
     }
   };
 
-  const handleDeleteProject = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!confirm('Are you sure you want to delete this project? This will delete all uploaded data.')) {
-      return;
-    }
-
+  const handleCreateDemoProject = async () => {
+    setIsCreatingDemo(true);
     try {
-      await projectsApi.delete(id);
-      setProjects((prev) => prev.filter((p) => p.id !== id));
+      const project = await projectsApi.create('E-Commerce Demo');
+      const files = createSampleDatasetFiles();
+      for (const file of files) {
+        await uploadApi.uploadFile(project.id, file);
+      }
+      toast.success('Demo project created with sample datasets!');
+      router.push(`/projects/${project.id}`);
+    } catch {
+      toast.error('Failed to create demo project');
+    } finally {
+      setIsCreatingDemo(false);
+    }
+  };
+
+  const handleDeleteProjectClick = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setProjectToDelete(id);
+  };
+
+  const handleConfirmDeleteProject = async () => {
+    if (!projectToDelete) return;
+    setIsDeletingProject(true);
+    try {
+      await projectsApi.delete(projectToDelete);
+      setProjects((prev) => prev.filter((p) => p.id !== projectToDelete));
+      setProjectToDelete(null);
       toast.success('Project deleted');
     } catch {
       toast.error('Failed to delete project');
+    } finally {
+      setIsDeletingProject(false);
     }
   };
 
@@ -334,7 +370,7 @@ function HomeContent() {
 
             <h2 className="text-4xl sm:text-6xl font-[950] tracking-tight text-zinc-100 leading-[1.15] sm:leading-[1.1] max-w-4xl text-balance">
               Transform Your Raw Data Into
-              <span className="block mt-2 text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-fuchsia-450 to-cyan-400 select-none pb-1 sm:pb-2">
+              <span className="block mt-2 text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-fuchsia-400 to-cyan-400 select-none pb-1 sm:pb-2">
                 Actionable Intelligence
               </span>
             </h2>
@@ -344,7 +380,7 @@ function HomeContent() {
             </p>
 
             <div className="flex flex-col sm:flex-row gap-4 justify-center items-center pt-5 sm:pt-10 w-full max-w-md mx-auto">
-              <Button size="lg" className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-8 py-6 rounded-xl text-sm shadow-xl shadow-indigo-650/20 hover:shadow-indigo-600/35 hover:-translate-y-0.5 transition-all duration-300 group flex items-center justify-center gap-2 border border-indigo-500/30" asChild>
+              <Button size="lg" className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-8 py-6 rounded-xl text-sm shadow-xl shadow-indigo-600/20 hover:shadow-indigo-600/35 hover:-translate-y-0.5 transition-all duration-300 group flex items-center justify-center gap-2 border border-indigo-500/30" asChild>
                 <Link href="/register">
                   Get Started Free
                   <ChevronRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
@@ -386,7 +422,7 @@ function HomeContent() {
                 <Database className="h-6 w-6" />
               </div>
               <div className="space-y-2">
-                <h3 className="font-extrabold text-lg text-zinc-100 tracking-tight group-hover:text-indigo-455 transition-colors">
+                <h3 className="font-extrabold text-lg text-zinc-100 tracking-tight group-hover:text-indigo-400 transition-colors">
                   Ingest & Self-Profile
                 </h3>
                 <p className="text-xs text-zinc-400 leading-relaxed font-semibold">
@@ -398,7 +434,7 @@ function HomeContent() {
             {/* Feature 2 */}
             <div className="w-[290px] md:w-auto shrink-0 flex flex-col gap-5 rounded-2xl glass-panel glass-panel-hover p-6 sm:p-8 relative overflow-hidden text-left group">
               <div className="absolute top-0 right-0 w-24 h-24 bg-purple-500/5 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
-              <div className="h-12 w-12 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-450 group-hover:scale-105 transition-transform duration-300 shadow-[0_0_15px_rgba(168,85,247,0.1)]">
+              <div className="h-12 w-12 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 group-hover:scale-105 transition-transform duration-300 shadow-[0_0_15px_rgba(168,85,247,0.1)]">
                 <Brain className="h-6 w-6" />
               </div>
               <div className="space-y-2">
@@ -517,7 +553,7 @@ function HomeContent() {
         user={user}
         logout={logout}
         actions={
-          <Button onClick={() => setDialogOpen(true)} className="gap-2 text-xs font-bold bg-indigo-650 hover:bg-indigo-750 text-white py-5 px-5 rounded-xl shadow-lg shadow-indigo-650/20 hover:-translate-y-0.5 transition-all duration-200 border border-indigo-500/25">
+          <Button onClick={() => setDialogOpen(true)} className="gap-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white py-5 px-5 rounded-xl shadow-lg shadow-indigo-600/20 hover:-translate-y-0.5 transition-all duration-200 border border-indigo-500/25 cursor-pointer">
             New Project
           </Button>
         }
@@ -537,14 +573,14 @@ function HomeContent() {
               value={newProjectName}
               onChange={(e) => setNewProjectName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleCreateProject()}
-              className="bg-zinc-900/50 border-zinc-800 focus:border-indigo-550/50 text-zinc-150 placeholder-zinc-650 rounded-xl py-3 text-xs"
+              className="bg-zinc-900/50 border-zinc-800 focus:border-indigo-500/50 text-zinc-100 placeholder-zinc-500 rounded-xl py-3 text-xs"
             />
           </div>
           <DialogFooter className="gap-2.5">
-            <Button variant="outline" onClick={() => setDialogOpen(false)} className="rounded-xl text-xs font-bold border-zinc-800 bg-zinc-900/30 text-zinc-350 hover:text-zinc-100 hover:bg-zinc-900/60">
+            <Button variant="outline" onClick={() => setDialogOpen(false)} className="rounded-xl text-xs font-bold border-zinc-800 bg-zinc-900/30 text-zinc-300 hover:text-zinc-100 hover:bg-zinc-900/60">
               Cancel
             </Button>
-            <Button onClick={handleCreateProject} disabled={isCreating || !newProjectName.trim()} className="rounded-xl text-xs font-bold bg-indigo-650 hover:bg-indigo-750 text-white border border-indigo-500/25">
+            <Button onClick={handleCreateProject} disabled={isCreating || !newProjectName.trim()} className="rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-500/25">
               {isCreating && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Create Project
             </Button>
@@ -572,12 +608,27 @@ function HomeContent() {
           </div>
 
           {!isLoading && projects.length > 0 && (
-            <Button
-              onClick={() => setDialogOpen(true)}
-              className="w-full sm:w-auto gap-2 text-xs font-bold bg-indigo-650 hover:bg-indigo-750 text-white py-5 px-5 rounded-xl shadow-lg shadow-indigo-650/20 hover:-translate-y-0.5 transition-all duration-200 border border-indigo-500/25"
-            >
-              Create New Project
-            </Button>
+            <div className="flex flex-col sm:flex-row gap-2.5 w-full sm:w-auto">
+              <Button
+                variant="outline"
+                onClick={handleCreateDemoProject}
+                disabled={isCreatingDemo}
+                className="w-full sm:w-auto gap-2 text-xs font-bold border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 py-5 px-4 rounded-xl transition-all duration-200 cursor-pointer"
+              >
+                {isCreatingDemo ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
+                Try Sample Project
+              </Button>
+              <Button
+                onClick={() => setDialogOpen(true)}
+                className="w-full sm:w-auto gap-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white py-5 px-5 rounded-xl shadow-lg shadow-indigo-600/20 hover:-translate-y-0.5 transition-all duration-200 border border-indigo-500/25 cursor-pointer"
+              >
+                Create New Project
+              </Button>
+            </div>
           )}
         </div>
 
@@ -592,16 +643,31 @@ function HomeContent() {
               <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-indigo-500/15 to-indigo-500/5 border border-indigo-500/20 flex items-center justify-center text-indigo-400 mb-6 group-hover:scale-105 transition-transform duration-300 shadow-md">
                 <FolderOpen className="h-7 w-7" />
               </div>
-              <h3 className="text-lg font-bold text-zinc-150 tracking-tight mb-2">No Projects Found</h3>
+              <h3 className="text-lg font-bold text-zinc-100 tracking-tight mb-2">No Projects Found</h3>
               <p className="text-xs text-zinc-400 mb-8 max-w-sm leading-relaxed font-medium">
                 Connect and upload CSV datasets to explore them instantly using native, natural conversations with autonomous AI agents.
               </p>
-              <Button
-                onClick={() => setDialogOpen(true)}
-                className="gap-2 text-xs font-bold bg-indigo-650 hover:bg-indigo-750 text-white py-5 px-6 rounded-xl shadow-xl shadow-indigo-650/15 hover:-translate-y-0.5 transition-all duration-200 border border-indigo-500/25"
-              >
-                Create Your First Project
-              </Button>
+              <div className="flex flex-col sm:flex-row gap-2.5 w-full justify-center">
+                <Button
+                  onClick={() => setDialogOpen(true)}
+                  className="gap-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white py-5 px-6 rounded-xl shadow-xl shadow-indigo-600/15 hover:-translate-y-0.5 transition-all duration-200 border border-indigo-500/25 cursor-pointer"
+                >
+                  Create Your First Project
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={handleCreateDemoProject}
+                  disabled={isCreatingDemo}
+                  className="gap-2 text-xs font-bold border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 py-5 px-5 rounded-xl transition-all duration-200 cursor-pointer"
+                >
+                  {isCreatingDemo ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-4 w-4" />
+                  )}
+                  Try Sample Project
+                </Button>
+              </div>
             </CardContent>
           </Card>
         ) : (
@@ -634,7 +700,7 @@ function HomeContent() {
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 opacity-0 group-hover:opacity-100 transition-all duration-200 shrink-0 active:scale-95 border border-transparent hover:border-rose-500/10"
-                      onClick={(e) => handleDeleteProject(project.id, e)}
+                      onClick={(e) => handleDeleteProjectClick(project.id, e)}
                       title="Delete Project"
                     >
                       <Trash2 className="h-4.5 w-4.5" />
@@ -661,6 +727,35 @@ function HomeContent() {
           </div>
         )}
       </main>
+
+      {/* Delete Project AlertDialog */}
+      <AlertDialog
+        open={!!projectToDelete}
+        onOpenChange={(open) => !open && setProjectToDelete(null)}
+      >
+        <AlertDialogContent className="bg-zinc-950/95 backdrop-blur-md border border-zinc-800 rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-zinc-100 font-extrabold">
+              Delete this project?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-zinc-400 text-xs">
+              This action cannot be undone. All uploaded CSV tables and saved conversation history for this project will be permanently deleted.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="border-zinc-800 bg-zinc-900/40 text-zinc-300 rounded-xl text-xs font-bold">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmDeleteProject}
+              disabled={isDeletingProject}
+              className="bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold"
+            >
+              {isDeletingProject ? 'Deleting...' : 'Delete Project'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
