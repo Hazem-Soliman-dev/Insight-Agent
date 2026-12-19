@@ -1,0 +1,21 @@
+id,name,email,segment,country,signup_date
+1,Amira Hassan,amira.hassan@example.com,Enterprise,Egypt,2026-01-10
+2,Omar Khalid,omar.khalid@example.com,SMB,UAE,2026-01-18
+3,Lina Mansour,lina.mansour@example.com,Enterprise,Saudi Arabia,2026-01-25
+4,Youssef Nabil,youssef.nabil@example.com,Startup,Egypt,2026-02-02
+5,Sara Al-Farsi,sara.alfarsi@example.com,Enterprise,UAE,2026-02-11
+6,Karim Adel,karim.adel@example.com,SMB,Egypt,2026-02-19
+7,Nadia Farouk,nadia.farouk@example.com,Enterprise,Jordan,2026-02-27
+8,Tarek Mostafa,tarek.mostafa@example.com,Startup,Egypt,2026-03-04
+9,Maya Haddad,maya.haddad@example.com,SMB,Lebanon,2026-03-12
+10,Daniel Brooks,daniel.brooks@example.com,Enterprise,UK,2026-03-19
+11,Emma Carter,emma.carter@example.com,SMB,US,2026-03-25
+12,Noah Bennett,noah.bennett@example.com,Enterprise,US,2026-04-02
+13,Sofia Rossi,sofia.rossi@example.com,Startup,Italy,2026-04-09
+14,Liam Weber,liam.weber@example.com,Enterprise,Germany,2026-04-16
+15,Hana Salem,hana.salem@example.com,SMB,Saudi Arabia,2026-04-22
+16,Rami Ziad,rami.ziad@example.com,Startup,Jordan,2026-04-29
+17,Chloe Martin,chloe.martin@example.com,Enterprise,France,2026-05-05
+18,Ziad Sherif,ziad.sherif@example.com,SMB,Egypt,2026-05-12
+19,Priya Nair,priya.nair@example.com,Enterprise,India,2026-05-19
+20,Adam Grant,adam.grant@example.com,Startup,UK,2026-05-24
