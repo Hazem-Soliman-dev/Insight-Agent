@@ -138,10 +138,10 @@ function MockupDashboard() {
         <div className="mt-auto hidden md:flex flex-col gap-3.5 p-3.5 rounded-xl border border-white/5 bg-zinc-900/10">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
-            <span className="text-[11px] font-bold text-zinc-300">HIPAA Compliant Env</span>
+            <span className="text-[11px] font-bold text-zinc-300">Read-Only SQL Sandbox</span>
           </div>
           <p className="text-[10px] text-zinc-500 leading-relaxed font-medium">
-            All user datasets are encrypted at rest with AES-256 and subject to row-level isolation policies.
+            Project-scoped table allowlists, Clerk JWT auth, and read-only PostgreSQL transactions with timeouts.
           </p>
         </div>
       </div>
@@ -387,16 +387,20 @@ function HomeContent() {
                 </Link>
               </Button>
               <Button size="lg" variant="outline" className="w-full sm:w-auto border-zinc-800 bg-zinc-950/20 text-zinc-300 hover:text-zinc-100 hover:bg-zinc-900/50 hover:border-zinc-700 font-bold px-8 py-6 rounded-xl text-sm transition-all duration-300 flex items-center justify-center gap-2 hover:-translate-y-0.5" asChild>
-                <Link href="/login">
+                <a href="#playground">
                   Live Playground
-                </Link>
+                </a>
               </Button>
             </div>
+
+            <p className="text-[11px] font-semibold text-zinc-500 mt-4 tracking-wide">
+              5 Free Credits Included · No Credit Card Required · 1-Click Sample Dataset
+            </p>
           </div>
         </section>
 
         {/* Interactive App Mockup Section */}
-        <section className="container mx-auto px-4 sm:px-6 lg:px-8 pb-10 md:pb-24 relative z-10">
+        <section id="playground" className="container mx-auto px-4 sm:px-6 lg:px-8 pb-10 md:pb-24 relative z-10 scroll-mt-20">
           <div className="relative rounded-2xl md:p-1 md:bg-gradient-to-b md:from-zinc-800/60 md:via-zinc-800/10 md:to-transparent">
             <div className="absolute inset-0 bg-primary/5 blur-[80px] rounded-2xl pointer-events-none hidden md:block" />
             <MockupDashboard />
@@ -404,7 +408,7 @@ function HomeContent() {
         </section>
 
         {/* Bento Grid Features Section */}
-        <section className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-20 border-t border-zinc-900 relative z-10">
+        <section id="features" className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-20 border-t border-zinc-900 relative z-10 scroll-mt-20">
           <div className="text-center max-w-3xl mx-auto mb-8 md:mb-16 space-y-4">
             <h2 className="text-2xl sm:text-4xl font-extrabold text-zinc-100 tracking-tight">
               Supercharged with Autonomous Capabilities
@@ -466,7 +470,7 @@ function HomeContent() {
         </section>
 
         {/* How It Works Section */}
-        <section className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-20 border-t border-zinc-900 relative z-10">
+        <section id="how-it-works" className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-20 border-t border-zinc-900 relative z-10 scroll-mt-20">
           <div className="text-center max-w-3xl mx-auto mb-8 md:mb-16 space-y-4">
             <h2 className="text-2xl sm:text-4xl font-extrabold text-zinc-100 tracking-tight">
               How InsightAgent Orchestrates Analysis
@@ -515,23 +519,46 @@ function HomeContent() {
           </div>
         </section>
 
-        {/* Minimal Proposligo-Style Footer */}
+        {/* Footer */}
         <footer className="w-full border-t border-zinc-800/50 bg-zinc-950/80 backdrop-blur-xl pt-8 pb-24 md:pb-8 px-4 sm:px-8 relative overflow-hidden z-10">
           {/* Background Glow */}
           <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[500px] h-[300px] bg-primary/5 blur-[120px] rounded-full -z-10" />
 
-          <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-8">
+          <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6">
             <div className="flex flex-col items-center md:items-start gap-2">
               <Link href="/" className="text-xl font-extrabold bg-gradient-to-r from-primary to-purple-400 bg-clip-text text-transparent tracking-tight">
                 InsightAgent
               </Link>
               <p className="text-zinc-500 text-xs max-w-xs text-center md:text-start leading-relaxed">
-                Autonomous agentic business intelligence that unlocks premium, deep insights from datasets.
+                Autonomous agentic business intelligence that unlocks deep insights from CSV datasets.
               </p>
             </div>
 
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-semibold text-zinc-400">
+              <Link href="/pricing" className="hover:text-zinc-100 transition-colors">
+                Pricing
+              </Link>
+              <Link href="/login" className="hover:text-zinc-100 transition-colors">
+                Sign In
+              </Link>
+              <Link href="/privacy" className="hover:text-zinc-100 transition-colors">
+                Privacy
+              </Link>
+              <Link href="/terms" className="hover:text-zinc-100 transition-colors">
+                Terms
+              </Link>
+              <a
+                href="https://github.com/Hazem-Soliman-dev/Insight-Agent"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-zinc-100 transition-colors"
+              >
+                GitHub
+              </a>
+            </div>
+
             <div className="flex items-center gap-4 text-zinc-500 text-xs">
-              <span>&copy; {new Date().getFullYear()} InsightAgent Inc. All rights reserved.</span>
+              <span>&copy; {new Date().getFullYear()} InsightAgent. All rights reserved.</span>
             </div>
           </div>
         </footer>

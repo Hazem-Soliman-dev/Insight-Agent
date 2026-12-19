@@ -47,6 +47,13 @@ export function Navbar({
     { name: 'Pricing & Credits', href: '/pricing' },
   ];
 
+  const publicNavLinks = [
+    { name: 'Features', href: '/#features' },
+    { name: 'Live Playground', href: '/#playground' },
+    { name: 'How It Works', href: '/#how-it-works' },
+    { name: 'Pricing', href: '/pricing' },
+  ];
+
   return (
     <>
       {/* Top Desktop & Public Navbar (Hidden on mobile) */}
@@ -73,26 +80,28 @@ export function Navbar({
             </div>
           </Link>
 
-          {/* Center: Inline Desktop Navigation Links (Only for logged-in users) */}
-          {user && (
-            <nav className="hidden md:flex items-center gap-2">
-              {navLinks.map((link) => {
-                const isActive = pathname === link.href || (link.href !== '/' && pathname.startsWith(link.href));
-                return (
-                  <Link
-                    key={link.name}
-                    href={link.href}
-                    className={`px-3.5 py-1.5 text-xs font-bold transition-all duration-200 rounded-xl border ${isActive
-                        ? 'bg-primary/10 border-primary/20 text-primary shadow-sm shadow-primary/5'
-                        : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/30'
-                      }`}
-                  >
-                    {link.name}
-                  </Link>
-                );
-              })}
-            </nav>
-          )}
+          {/* Center: Inline Desktop Navigation Links */}
+          <nav className="hidden md:flex items-center gap-2">
+            {(user ? navLinks : publicNavLinks).map((link) => {
+              const isActive =
+                link.href === '/'
+                  ? pathname === '/'
+                  : !link.href.includes('#') && pathname.startsWith(link.href);
+              return (
+                <Link
+                  key={link.name}
+                  href={link.href}
+                  className={`px-3.5 py-1.5 text-xs font-bold transition-all duration-200 rounded-xl border ${
+                    isActive
+                      ? 'bg-primary/10 border-primary/20 text-primary shadow-sm shadow-primary/5'
+                      : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/30'
+                  }`}
+                >
+                  {link.name}
+                </Link>
+              );
+            })}
+          </nav>
 
           {/* Right: Actions, Credits, Profiles */}
           <div className="flex items-center gap-3">
@@ -120,11 +129,23 @@ export function Navbar({
               </Link>
             )}
 
-            {/* Unauthenticated Sign In Button */}
+            {/* Unauthenticated Auth CTAs */}
             {!user && (
-              <Button asChild className="bg-primary text-primary-foreground text-xs font-semibold px-4 py-2 rounded-xl hover:bg-primary/90 transition-colors">
-                <Link href="/login">Sign In</Link>
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  asChild
+                  variant="ghost"
+                  className="text-zinc-300 hover:text-zinc-100 hover:bg-zinc-900/60 text-xs font-bold px-3.5 py-2 rounded-xl"
+                >
+                  <Link href="/login">Sign In</Link>
+                </Button>
+                <Button
+                  asChild
+                  className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-md shadow-indigo-600/20 border border-indigo-500/30 transition-colors"
+                >
+                  <Link href="/register">Get Started Free</Link>
+                </Button>
+              </div>
             )}
 
             {/* User Custom Profile Dropdown */}
@@ -298,7 +319,7 @@ export function Navbar({
                 { label: 'Pricing', href: '/pricing', icon: <Coins className="h-5 w-5" /> },
                 { label: 'Sign In', href: '/login', icon: <LogIn className="h-5 w-5" /> },
                 { label: 'Register', href: '/register', icon: <Sparkles className="h-5 w-5" /> },
-              ].filter(item => !(item.label === 'Pricing' && pathname === '/')).map((item) => {
+              ].map((item) => {
                 const isActive = pathname === item.href;
                 return (
                   <Link
