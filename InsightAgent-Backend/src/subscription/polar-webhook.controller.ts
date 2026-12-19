@@ -106,6 +106,30 @@ export class PolarWebhookController {
 
     try {
       await this.prisma.$transaction(async (tx) => {
+        // Idempotency guard: skip if this Polar order was already fulfilled
+        const existingTx = await tx.creditTransaction.findUnique({
+          where: { externalId: order.id },
+          select: { id: true },
+        });
+
+        if (existingTx) {
+          this.logger.log(
+            `Order ${order.id} was already fulfilled (tx: ${existingTx.id}). Skipping duplicate credit.`,
+          );
+          return;
+        }
+
+        // Log the credit purchase transaction first so unique externalId guards concurrency
+        await tx.creditTransaction.create({
+          data: {
+            userId,
+            amount: credits,
+            type: 'PURCHASE',
+            externalId: order.id,
+            description: order.metadata?.planId || 'Polar credit pack',
+          },
+        });
+
         // Increment user's credits balance
         const updatedUser = await tx.user.update({
           where: { id: userId },
@@ -114,20 +138,24 @@ export class PolarWebhookController {
           },
         });
 
-        // Log the credit purchase transaction
-        await tx.creditTransaction.create({
-          data: {
-            userId,
-            amount: credits,
-            type: 'PURCHASE',
-          },
-        });
-
         this.logger.log(
           `Successfully credited user ${userId}. New balance: ${updatedUser.creditsBalance}`,
         );
       });
-    } catch (error) {
+    } catch (error: unknown) {
+      // Handle concurrent duplicate webhook hitting unique constraint cleanly
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        (error as { code?: string }).code === 'P2002'
+      ) {
+        this.logger.log(
+          `Order ${order.id} hit unique constraint (duplicate webhook). Skipping safely.`,
+        );
+        return;
+      }
+
       this.logger.error(
         `Failed to persist credit purchase for user ${userId}:`,
         error,

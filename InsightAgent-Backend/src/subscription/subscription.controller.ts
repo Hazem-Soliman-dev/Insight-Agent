@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Body, UseGuards } from '@nestjs/common';
 import { SubscriptionService } from './subscription.service';
+import { CheckoutDto } from './dto/checkout.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import * as client from '@prisma/client';
@@ -22,11 +23,12 @@ export class SubscriptionController {
   @Post('checkout')
   async checkout(
     @CurrentUser() user: client.User,
-    @Body('planId') planId: string,
+    @Body() checkoutDto: CheckoutDto,
   ) {
     return await this.subscriptionService.createCheckoutSession(
       user.id,
-      planId,
+      checkoutDto.planId,
+      checkoutDto.returnPath,
     );
   }
 }
