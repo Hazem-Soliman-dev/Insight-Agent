@@ -84,7 +84,7 @@ export function FileUpload({ projectId, onUploadComplete }: FileUploadProps) {
           <input {...getInputProps()} />
           <Upload
             className={`h-9 w-9 mb-3.5 transition-colors duration-250 ${
-              isDragActive ? 'text-indigo-400 animate-pulse' : 'text-zinc-500 group-hover:text-zinc-350'
+              isDragActive ? 'text-indigo-400 animate-pulse' : 'text-zinc-500 group-hover:text-zinc-300'
             }`}
           />
           {isDragActive ? (
@@ -94,7 +94,7 @@ export function FileUpload({ projectId, onUploadComplete }: FileUploadProps) {
               <p className="text-zinc-300 font-extrabold text-xs">
                 Drag & drop CSV files here
               </p>
-              <p className="text-[10px] text-zinc-550 font-bold mt-1.5 uppercase tracking-wide">
+              <p className="text-[10px] text-zinc-500 font-bold mt-1.5 uppercase tracking-wide">
                 or click to browse
               </p>
             </>
@@ -129,7 +129,7 @@ export function FileUpload({ projectId, onUploadComplete }: FileUploadProps) {
                   </p>
                 )}
                 {upload.error && (
-                  <p className="text-[10px] text-rose-450 font-bold mt-0.5">{upload.error}</p>
+                  <p className="text-[10px] text-rose-400 font-bold mt-0.5">{upload.error}</p>
                 )}
               </div>
               {upload.status === 'uploading' && (

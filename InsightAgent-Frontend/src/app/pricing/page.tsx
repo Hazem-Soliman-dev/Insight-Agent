@@ -1,25 +1,25 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Check, Loader2, Coins } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Navbar } from '@/components/Navbar';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/lib/auth';
-import api from '@/lib/api';
+import { subscriptionApi, type CreditPlan } from '@/lib/api';
 import { toast } from 'sonner';
 
-interface Plan {
-  id: string;
-  name: string;
-  credits: number;
-  price: number;
-  description: string;
-}
-
-export default function PricingPage() {
+function PricingContent() {
   const { user, logout } = useAuth();
-  const [plans, setPlans] = useState<Plan[]>([]);
+  const searchParams = useSearchParams();
+  const rawReturnTo = searchParams.get('returnTo');
+  const returnTo =
+    rawReturnTo && rawReturnTo.startsWith('/') && !rawReturnTo.startsWith('//')
+      ? rawReturnTo
+      : undefined;
+
+  const [plans, setPlans] = useState<CreditPlan[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [checkoutLoading, setCheckoutLoading] = useState<string | null>(null);
 
@@ -29,7 +29,7 @@ export default function PricingPage() {
 
   const loadPlans = async () => {
     try {
-      const { data } = await api.get('/subscription/plans');
+      const data = await subscriptionApi.getPlans();
       setPlans(data);
     } catch (error) {
       console.error('Failed to load plans:', error);
@@ -42,9 +42,9 @@ export default function PricingPage() {
   const handleCheckout = async (planId: string) => {
     setCheckoutLoading(planId);
     try {
-      const { data } = await api.post('/subscription/checkout', { planId });
+      const data = await subscriptionApi.createCheckout(planId, returnTo);
       if (data.url) {
-        toast.loading('Redirecting to Stripe secure checkout...');
+        toast.loading('Redirecting to Polar secure checkout...');
         window.location.href = data.url;
       } else {
         toast.error('Failed to initiate checkout session');
@@ -124,17 +124,17 @@ export default function PricingPage() {
                 <Card
                   key={plan.id}
                   className={`relative backdrop-blur-md transition-all duration-300 rounded-2xl overflow-hidden min-w-[240px] sm:min-w-[320px] md:min-w-0 flex-1 shrink-0 md:shrink snap-center flex flex-col justify-between ${
-                    isPopular 
-                      ? 'border-indigo-500/70 shadow-[0_0_30px_rgba(99,102,241,0.12)] scale-100 md:scale-105 bg-zinc-950/85 z-10' 
+                    isPopular
+                      ? 'border-indigo-500/70 shadow-[0_0_30px_rgba(99,102,241,0.12)] scale-100 md:scale-105 bg-zinc-950/85 z-10'
                       : 'border-white/5 bg-zinc-900/10 hover:border-zinc-800/80 hover:bg-zinc-900/30'
                   }`}
                 >
                   <CardHeader className="text-center p-5 pb-3 pt-7">
-                    <CardTitle className="text-xl font-extrabold text-zinc-150 tracking-tight">{plan.name}</CardTitle>
+                    <CardTitle className="text-xl font-extrabold text-zinc-100 tracking-tight">{plan.name}</CardTitle>
                     <CardDescription className="text-xs text-zinc-500 font-semibold">{plan.description}</CardDescription>
                     <div className="mt-4 flex items-baseline justify-center gap-1">
                       <span className="text-4xl sm:text-5xl font-black tracking-tight text-zinc-100">${plan.price}</span>
-                      <span className="text-zinc-550 text-xs font-bold uppercase tracking-wider"> one-time</span>
+                      <span className="text-zinc-500 text-xs font-bold uppercase tracking-wider"> one-time</span>
                     </div>
                   </CardHeader>
                   <CardContent className="p-5 pt-3 flex-1 flex flex-col justify-between">
@@ -149,8 +149,8 @@ export default function PricingPage() {
                     <Button
                       className={`w-full py-5.5 rounded-xl text-xs font-extrabold shadow-md cursor-pointer transition-all duration-200 border ${
                         isPopular
-                          ? 'bg-indigo-650 hover:bg-indigo-750 text-white hover:-translate-y-0.5 border-indigo-500/30 shadow-indigo-650/20'
-                          : 'bg-zinc-900 hover:bg-zinc-850 text-zinc-300 border-zinc-800 hover:-translate-y-0.5'
+                          ? 'bg-indigo-600 hover:bg-indigo-500 text-white hover:-translate-y-0.5 border-indigo-500/30 shadow-indigo-600/20'
+                          : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border-zinc-800 hover:-translate-y-0.5'
                       }`}
                       onClick={() => handleCheckout(plan.id)}
                       disabled={checkoutLoading !== null}
@@ -173,11 +173,25 @@ export default function PricingPage() {
           <p className="text-xs text-zinc-400 mb-5 leading-relaxed font-semibold">
             We provide tailored credit bundles for enterprise integration, large data volumes, and multi-tenant deployments.
           </p>
-          <Button className="bg-zinc-900 hover:bg-zinc-850 text-zinc-350 hover:text-zinc-100 border border-zinc-800 rounded-xl text-xs font-extrabold py-5 px-6 shadow-sm transition-all duration-200">
+          <Button className="bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-zinc-100 border border-zinc-800 rounded-xl text-xs font-extrabold py-5 px-6 shadow-sm transition-all duration-200">
             Contact Enterprise Sales
           </Button>
         </div>
       </main>
     </div>
+  );
+}
+
+export default function PricingPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-background">
+          <Loader2 className="h-8 w-8 animate-spin text-indigo-500" />
+        </div>
+      }
+    >
+      <PricingContent />
+    </Suspense>
   );
 }
