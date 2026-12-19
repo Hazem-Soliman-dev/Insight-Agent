@@ -240,3 +240,120 @@
   -ms-overflow-style: none;  /* IE and Edge */
   scrollbar-width: none;  /* Firefox */
 }
+
+
+/* =====================================================================
+   PROFESSIONAL DESIGN SYSTEM OVERRIDES
+   Restrained neutral surfaces, a single blue accent, flat (no glow /
+   glass / floating-blob) styling, and calmer typography weights.
+   ===================================================================== */
+
+/* One accent colour. indigo / violet / purple / fuchsia all collapse to it,
+   so legacy gradient utilities (from-indigo-* to-purple-*) render as a flat,
+   consistent brand blue instead of a rainbow. */
+@theme {
+  --color-indigo-50: oklch(0.97 0.014 255);
+  --color-indigo-100: oklch(0.93 0.03 255);
+  --color-indigo-200: oklch(0.88 0.06 255);
+  --color-indigo-300: oklch(0.80 0.10 255);
+  --color-indigo-400: oklch(0.72 0.13 255);
+  --color-indigo-500: oklch(0.63 0.16 255);
+  --color-indigo-600: oklch(0.56 0.17 255);
+  --color-indigo-700: oklch(0.49 0.16 255);
+  --color-indigo-800: oklch(0.42 0.13 255);
+  --color-indigo-900: oklch(0.35 0.10 255);
+  --color-indigo-950: oklch(0.27 0.07 255);
+
+  --color-violet-300: var(--color-indigo-300);
+  --color-violet-400: var(--color-indigo-400);
+  --color-violet-500: var(--color-indigo-500);
+  --color-violet-600: var(--color-indigo-600);
+  --color-violet-700: var(--color-indigo-700);
+  --color-purple-300: var(--color-indigo-300);
+  --color-purple-400: var(--color-indigo-400);
+  --color-purple-500: var(--color-indigo-500);
+  --color-purple-600: var(--color-indigo-600);
+  --color-purple-700: var(--color-indigo-700);
+  --color-fuchsia-300: var(--color-indigo-300);
+  --color-fuchsia-400: var(--color-indigo-400);
+  --color-fuchsia-500: var(--color-indigo-500);
+  --color-fuchsia-600: var(--color-indigo-600);
+
+  /* Calmer type: "extrabold/black" everywhere reads as shouty. */
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 600;
+  --font-weight-black: 700;
+
+  /* Subtle, realistic elevation instead of heavy drop shadows. */
+  --shadow-lg: 0 1px 2px rgb(0 0 0 / 0.25), 0 2px 6px rgb(0 0 0 / 0.18);
+  --shadow-xl: 0 1px 2px rgb(0 0 0 / 0.25), 0 4px 12px rgb(0 0 0 / 0.2);
+  --shadow-2xl: 0 2px 4px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
+}
+
+.dark {
+  --background: oklch(0.145 0.005 260);
+  --foreground: oklch(0.95 0.004 260);
+  --card: oklch(0.18 0.006 260);
+  --card-foreground: oklch(0.95 0.004 260);
+  --popover: oklch(0.18 0.006 260);
+  --popover-foreground: oklch(0.95 0.004 260);
+  --primary: oklch(0.63 0.16 255);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.22 0.007 260);
+  --secondary-foreground: oklch(0.95 0.004 260);
+  --muted: oklch(0.22 0.007 260);
+  --muted-foreground: oklch(0.70 0.01 260);
+  --accent: oklch(0.24 0.008 260);
+  --accent-foreground: oklch(0.95 0.004 260);
+  --border: oklch(0.28 0.008 260);
+  --input: oklch(0.28 0.008 260);
+  --ring: oklch(0.63 0.16 255 / 60%);
+  --sidebar: oklch(0.165 0.006 260);
+  --sidebar-border: oklch(0.28 0.008 260);
+  --sidebar-accent: oklch(0.22 0.007 260);
+  --sidebar-primary: oklch(0.63 0.16 255);
+}
+
+:root {
+  --radius: 0.5rem;
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
+
+/* Remove decorative effects: no grid, glow, floating blobs or pulsing. */
+.bg-grid-pattern,
+.ambient-glow {
+  background: none !important;
+}
+.animate-float-blob-1,
+.animate-float-blob-2 {
+  display: none !important;
+}
+.animate-pulse-glow,
+.animate-pulse,
+.animate-ping {
+  animation: none !important;
+}
+
+/* "Glass" panels become plain, bordered surfaces. */
+.glass-panel {
+  background: var(--card);
+  backdrop-filter: none;
+  border: 1px solid var(--border);
+}
+.glass-panel-hover {
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.glass-panel-hover:hover {
+  border-color: oklch(0.63 0.16 255 / 45%);
+  box-shadow: none;
+  transform: none;
+}
+
+/* Neutralise hover "lift" and glow shadows used across components. */
+.hover\:-translate-y-0\.5:hover {
+  transform: none !important;
+}

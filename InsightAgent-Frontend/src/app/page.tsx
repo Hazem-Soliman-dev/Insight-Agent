@@ -358,43 +358,42 @@ function HomeContent() {
 
         {/* Hero Section */}
         <section className="container mx-auto px-4 sm:px-6 lg:px-8 pt-7 pb-10 md:pb-16 text-center relative z-10">
-          <div className="absolute top-[5%] left-1/2 -translate-x-1/2 w-[280px] h-[280px] bg-indigo-500/10 blur-[80px] rounded-full -z-10 pointer-events-none block md:hidden animate-pulse-glow" />
+          
 
           <div className="max-w-5xl mx-auto flex flex-col items-center">
 
             {/* Glowing Badge */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-indigo-500/25 bg-indigo-500/5 text-[10px] font-extrabold uppercase tracking-widest text-indigo-400 mb-5 sm:mb-6 animate-in fade-in slide-in-from-top-4 duration-1000 select-none shadow-[0_0_15px_rgba(99,102,241,0.05)]">
-              <Sparkles className="h-3 w-3 text-indigo-400 animate-pulse" />
-              <span>Agentic Business Intelligence</span>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-border bg-card text-xs font-medium text-muted-foreground mb-6 select-none">
+              <span>Business intelligence for CSV data</span>
             </div>
 
-            <h2 className="text-4xl sm:text-6xl font-[950] tracking-tight text-zinc-100 leading-[1.15] sm:leading-[1.1] max-w-4xl text-balance">
-              Transform Your Raw Data Into
-              <span className="block mt-2 text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-fuchsia-400 to-cyan-400 select-none pb-1 sm:pb-2">
-                Actionable Intelligence
+            <h2 className="text-4xl sm:text-6xl font-semibold tracking-tight text-foreground leading-[1.1] max-w-4xl text-balance">
+              Ask questions about your data.
+              <span className="block mt-1 text-muted-foreground">
+                Get answers you can act on.
               </span>
             </h2>
 
             <p className="text-sm sm:text-base text-zinc-400 max-w-2xl leading-relaxed pt-3 sm:pt-4 px-4 sm:px-0 text-balance font-medium">
-              Upload complex CSV datasets and converse with agentic workflows in natural language. Our autonomous AI profiles your schemas, queries data instantly, and renders high-end visualizations.
+              Upload your CSV files and ask questions in plain English. InsightAgent profiles your schema, runs read-only SQL, and returns charts and recommendations you can export.
             </p>
 
             <div className="flex flex-col sm:flex-row gap-4 justify-center items-center pt-5 sm:pt-10 w-full max-w-md mx-auto">
-              <Button size="lg" className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-8 py-6 rounded-xl text-sm shadow-xl shadow-indigo-600/20 hover:shadow-indigo-600/35 hover:-translate-y-0.5 transition-all duration-300 group flex items-center justify-center gap-2 border border-indigo-500/30" asChild>
+              <Button size="lg" className="w-full sm:w-auto px-6 rounded-md text-sm font-medium group gap-2" asChild>
                 <Link href="/register">
                   Get Started Free
                   <ChevronRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
                 </Link>
               </Button>
-              <Button size="lg" variant="outline" className="w-full sm:w-auto border-zinc-800 bg-zinc-950/20 text-zinc-300 hover:text-zinc-100 hover:bg-zinc-900/50 hover:border-zinc-700 font-bold px-8 py-6 rounded-xl text-sm transition-all duration-300 flex items-center justify-center gap-2 hover:-translate-y-0.5" asChild>
+              <Button size="lg" variant="outline" className="w-full sm:w-auto px-6 rounded-md text-sm font-medium" asChild>
                 <a href="#playground">
                   Live Playground
                 </a>
               </Button>
             </div>
 
-            <p className="text-[11px] font-semibold text-zinc-500 mt-4 tracking-wide">
-              5 Free Credits Included · No Credit Card Required · 1-Click Sample Dataset
+            <p className="text-xs text-muted-foreground mt-4">
+              5 free credits · No credit card required · Sample dataset included
             </p>
           </div>
         </section>
@@ -402,7 +401,7 @@ function HomeContent() {
         {/* Interactive App Mockup Section */}
         <section id="playground" className="container mx-auto px-4 sm:px-6 lg:px-8 pb-10 md:pb-24 relative z-10 scroll-mt-20">
           <div className="relative rounded-2xl md:p-1 md:bg-gradient-to-b md:from-zinc-800/60 md:via-zinc-800/10 md:to-transparent">
-            <div className="absolute inset-0 bg-primary/5 blur-[80px] rounded-2xl pointer-events-none hidden md:block" />
+            
             <MockupDashboard />
           </div>
         </section>
@@ -411,10 +410,10 @@ function HomeContent() {
         <section id="features" className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-20 border-t border-zinc-900 relative z-10 scroll-mt-20">
           <div className="text-center max-w-3xl mx-auto mb-8 md:mb-16 space-y-4">
             <h2 className="text-2xl sm:text-4xl font-extrabold text-zinc-100 tracking-tight">
-              Supercharged with Autonomous Capabilities
+              From raw CSV to decision-ready insight
             </h2>
             <p className="text-sm sm:text-base text-zinc-400 max-w-xl mx-auto leading-relaxed">
-              Ditch fragile database queries and manual graph drawing. InsightAgent takes care of the analytical lifecycle end-to-end.
+              Skip hand-written queries and manual charting. InsightAgent covers the full analysis workflow.
             </p>
           </div>
 
@@ -462,7 +461,7 @@ function HomeContent() {
                   Interactive Dashboards
                 </h3>
                 <p className="text-xs text-zinc-400 leading-relaxed font-semibold">
-                  Instantly obtain actionable recommendations accompanied by gorgeous responsive charts. Click, zoom, and export charts to presentations.
+                  Get recommendations alongside responsive charts, and export results as CSV or PDF.
                 </p>
               </div>
             </div>
@@ -473,10 +472,10 @@ function HomeContent() {
         <section id="how-it-works" className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-20 border-t border-zinc-900 relative z-10 scroll-mt-20">
           <div className="text-center max-w-3xl mx-auto mb-8 md:mb-16 space-y-4">
             <h2 className="text-2xl sm:text-4xl font-extrabold text-zinc-100 tracking-tight">
-              How InsightAgent Orchestrates Analysis
+              How it works
             </h2>
             <p className="text-sm sm:text-base text-zinc-400 max-w-xl mx-auto leading-relaxed">
-              Three simple, frictionless steps to uncover hidden signals inside your datasets.
+              Three steps from spreadsheet to answer.
             </p>
           </div>
 
@@ -526,11 +525,11 @@ function HomeContent() {
 
           <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6">
             <div className="flex flex-col items-center md:items-start gap-2">
-              <Link href="/" className="text-xl font-extrabold bg-gradient-to-r from-primary to-purple-400 bg-clip-text text-transparent tracking-tight">
+              <Link href="/" className="text-lg font-semibold text-foreground tracking-tight">
                 InsightAgent
               </Link>
               <p className="text-zinc-500 text-xs max-w-xs text-center md:text-start leading-relaxed">
-                Autonomous agentic business intelligence that unlocks deep insights from CSV datasets.
+                Business intelligence for CSV datasets.
               </p>
             </div>
 
